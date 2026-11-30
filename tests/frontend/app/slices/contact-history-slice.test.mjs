@@ -373,7 +373,7 @@ function testSubscriptionApiCustomerKeepsContactHistoryReadonlyAndEmpty() {
         assert.equal(postCalls, 0);
 
         displayContactHistory();
-        assert.equal(historyContainer.innerHTML.includes('Geen contactgeschiedenis beschikbaar'), true);
+        assert.equal(historyContainer.innerHTML.includes('Bekijk de ordergeschiedenis'), true);
         assert.equal(historyContainer.innerHTML.includes('Mag niet zichtbaar blijven'), false);
     });
 }

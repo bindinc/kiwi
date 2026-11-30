@@ -503,6 +503,7 @@
                             <div class="customer-heading">
                                 <div class="customer-info">
                                     <h2 id="customerName" data-feedback-sensitive="name"></h2>
+                                    <p id="customerSourceReadOnly" class="record-note" style="display:none" data-i18n="overview.sourceReadOnly">De bron ondersteunt momenteel alleen het raadplegen van klantgegevens.</p>
                                     <p id="customerOutboxPreview" class="session-outbox-preview" style="display: none;">Voorlopige weergave met opgeslagen outboxwijzigingen. Nog niet verwerkt in het bronsysteem.</p>
                                 </div>
                                 <div class="customer-actions">
@@ -521,13 +522,14 @@
                             <dl class="customer-meta">
                                 <div><dt data-i18n="customerRecord.addressLabel">Adres</dt><dd id="customerAddress" data-feedback-sensitive="address"></dd></div>
                                 <div><dt data-i18n="customerRecord.emailLabel">E-mail</dt><dd id="customerEmail" data-feedback-sensitive="email"></dd></div>
+                                <div><dt data-i18n="overview.bank">Bankrekening</dt><dd id="customerBank" data-feedback-sensitive="iban"></dd></div>
                                 <div><dt data-i18n="customerRecord.phoneLabel">Telefoon</dt><dd id="customerPhone" data-feedback-sensitive="phone"></dd></div>
                             </dl>
                         </div>
 
                         <!-- Subscription Overview -->
                         <div class="subscriptions-section">
-                            <h3 data-i18n="indexHtml.text.abonnementen_ba5e4d7c">Abonnementen</h3>
+                            <h3 data-i18n="overview.publications">Abonnementen en lidmaatschappen</h3>
                             <div id="subscriptionsList" class="subscriptions-list"></div>
                         </div>
 
@@ -535,6 +537,10 @@
                         <div class="articles-section">
                             <h3 data-i18n="indexHtml.text.artikelen_170a4739">Artikelen</h3>
                             <div id="articlesList" class="articles-list"></div>
+                        </div>
+                        <div class="customer-record-history">
+                            <h3 data-i18n="overview.history">Wijzigingen en geschiedenis</h3>
+                            <div id="customerRecordHistory"></div>
                         </div>
                     </div>
                 </div>
@@ -1082,6 +1088,10 @@
 
                             <div class="form-row">
                                 <div class="control-field">
+                                    <label for="editIban" data-i18n="overview.bank">Bankrekening</label>
+                                    <input type="text" id="editIban" maxlength="42" autocomplete="off" data-feedback-sensitive="iban">
+                                </div>
+                                <div class="form-group">
                                     <label for="editPhone" data-i18n="forms.phonePlaceholder">Telefoonnummer</label>
                                     <input type="tel" id="editPhone" placeholder="Telefoonnummer" data-feedback-sensitive="phone" data-i18n-placeholder="indexHtml.placeholder.telefoonnummer_80ab4353">
                                 </div>

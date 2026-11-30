@@ -698,7 +698,7 @@ async function testCustomerDetailSlice() {
     }
 }
 
-async function testCustomerDetailSliceFallsBackToCachedSubscriptionApiCustomer() {
+async function testFailedCustomerDetailKeepsSearchVisible() {
     const listeners = {};
     const root = {
         addEventListener(eventType, handler) {
@@ -832,12 +832,11 @@ async function testCustomerDetailSliceFallsBackToCachedSubscriptionApiCustomer()
         listeners.click(createDelegatedEvent(selectCustomerElement, 'click'));
         await Promise.resolve();
 
-        assert.equal(currentCustomer.id, cachedCustomer.id);
-        assert.equal(currentCustomer.sourceSystem, 'subscription-api');
-        assert.equal(toastCalls, 0);
-        assert.equal(scrollToCalls, 1);
-        assert.equal(elements.customerName.textContent, 'Remote Gebruiker');
-        assert.equal(elements.customerDetail.style.display, 'block');
+        assert.equal(currentCustomer, null);
+        assert.equal(toastCalls, 1);
+        assert.equal(scrollToCalls, 0);
+        assert.equal(elements.customerName.textContent, '');
+        assert.equal(elements.customerDetail.style.display, 'none');
     } finally {
         if (previousDocument === undefined) {
             delete globalThis.document;
@@ -1093,7 +1092,7 @@ async function run() {
     testLocalizationSlice();
     testContactHistorySlice();
     await testCustomerDetailSlice();
-    await testCustomerDetailSliceFallsBackToCachedSubscriptionApiCustomer();
+    await testFailedCustomerDetailKeepsSearchVisible();
     await testCustomerDetailSliceLoadsSubscriptionApiDetailWithCredentialContext();
     console.log('actions router tests passed');
 }

@@ -111,8 +111,9 @@ export function createBootstrapSlice(options = {}) {
         }
 
         const customers = Array.isArray(state.customers) ? state.customers : [];
-        const customerId = Number(customer.id);
-        const existingIndex = customers.findIndex((entry) => Number(entry.id) === customerId);
+        const matchesCustomer = entry => entry && String(entry.id) === String(customer.id)
+            && (entry.credentialKey || '') === (customer.credentialKey || '');
+        const existingIndex = customers.findIndex(matchesCustomer);
         if (existingIndex >= 0) {
             customers[existingIndex] = customer;
         } else {
@@ -123,7 +124,7 @@ export function createBootstrapSlice(options = {}) {
             state.setCustomers(customers);
         }
 
-        const hasCurrentCustomer = state.currentCustomer && Number(state.currentCustomer.id) === customerId;
+        const hasCurrentCustomer = matchesCustomer(state.currentCustomer);
         if (hasCurrentCustomer && typeof state.setCurrentCustomer === 'function') {
             state.setCurrentCustomer(customer);
         }
@@ -233,20 +234,20 @@ export function createBootstrapSlice(options = {}) {
         const winbackButton = documentRef.getElementById('winbackFlowBtn');
 
         if (editCustomerButton) {
-            editCustomerButton.style.display = hasCustomer ? 'inline-flex' : 'none';
+            editCustomerButton.style.display = hasCustomer && (!hasLegacyCustomer || currentCustomer.canEditProfile !== false) ? 'inline-flex' : 'none';
             const readonly = hasCustomer && !hasLegacyCustomer;
             const key = readonly ? 'customerEditorRecords.viewDetails' : 'customerEditorRecords.edit';
             editCustomerButton.removeAttribute?.('data-i18n');
             editCustomerButton.innerHTML = iconLabel(readonly ? 'search' : 'edit', translate(key, {}, readonly ? 'Gegevens bekijken' : 'Bewerken'), key);
         }
         if (editorialComplaintButton) {
-            editorialComplaintButton.style.display = hasLegacyCustomer ? 'inline-flex' : 'none';
+            editorialComplaintButton.style.display = hasLegacyCustomer && currentCustomer.canEditProfile !== false ? 'inline-flex' : 'none';
         }
         if (resendButton) {
-            resendButton.style.display = hasLegacyCustomer ? 'inline-flex' : 'none';
+            resendButton.style.display = hasLegacyCustomer && currentCustomer.canEditProfile !== false ? 'inline-flex' : 'none';
         }
         if (winbackButton) {
-            winbackButton.style.display = hasLegacyCustomer ? 'inline-flex' : 'none';
+            winbackButton.style.display = hasLegacyCustomer && currentCustomer.canEditProfile !== false ? 'inline-flex' : 'none';
         }
     }
 

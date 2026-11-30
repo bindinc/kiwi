@@ -422,6 +422,10 @@ export function displayArticles() {
     const customerArticles = currentCustomer && Array.isArray(currentCustomer.articles)
         ? currentCustomer.articles
         : [];
+    if (!customerArticles.length && currentCustomer?.sourceSystem === 'subscription-api') {
+        articlesList.textContent = translateLabel(dependencies, 'overview.noArticlesSource', {}, 'Artikelgegevens zijn niet beschikbaar via deze bron.');
+        return;
+    }
     if (customerArticles.length === 0) {
         articlesList.innerHTML = `<p class="empty-state-small">${translateLabel(dependencies, 'articleOrders.none', {}, 'Geen artikelen')}</p>`;
         return;

@@ -2053,6 +2053,41 @@ select option {
     gap: var(--space-6);
 }
 
+#customerDetail .subscriptions-list { gap: var(--space-3); }
+.record-publication {
+    border: 1px solid var(--border-control);
+    overflow-wrap: anywhere;
+}
+.record-publication header, .record-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+}
+.record-publication header { background: var(--surface-data); }
+.record-publication .subscription-name { flex: 1 1 12rem; margin: 0; }
+.record-kind, .record-note { font-size: var(--font-size-label); }
+.record-publication .status-future { color: var(--action); background: var(--surface); }
+.record-terms {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-3);
+    margin: 0;
+    font-size: var(--font-size-label);
+}
+.record-terms dl { margin: 0; min-width: 0; }
+.record-terms dl > div { margin-bottom: var(--space-1); display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--space-2); }
+.record-terms dt { color: var(--text-muted); }
+.record-terms dd { margin: 0; font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
+.record-publication .record-note { margin: var(--space-1) var(--space-3); }
+.customer-record-history { margin-top: var(--space-6); }
+#customerRecordHistory details { padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
+#customerRecordHistory details details { margin-inline-start: var(--space-4); }
+#customerRecordHistory summary { cursor: pointer; font-weight: var(--weight-medium); }
+#customerRecordHistory p { overflow-wrap: anywhere; }
+
 .subscription-group {
     display: flex;
     flex-direction: column;

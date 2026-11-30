@@ -1,3 +1,4 @@
+import { escapeText } from '../interface-icons.js';
 import { interfaceIcon, iconLabel } from '../interface-icons.js';
 import { getGlobalScope } from '../services.js';
 import { NAME_INSERTION_PREFIXES } from '../subscription-shared-helpers.js';
@@ -735,7 +736,12 @@ function shouldShowIdentifyButton() {
     return Boolean(callSession && callSession.active && callSession.callerType === 'anonymous');
 }
 
+export function selectedSearchResult(id, credentialKey) {
+    return searchState.results.find(customer => String(customer.id) === String(id) && (customer.credentialKey || '') === credentialKey);
+}
+
 function renderCustomerRow(customer) {
+    const sourceAttribute = 'data-arg-credential-key="' + escapeText(customer.credentialKey || '') + '"';
     const lastNameSection = formatLastNameSection(customer) || '-';
     const mandantBadgeMarkup = buildMandantBadgeMarkup(customer);
     const initials = getCustomerInitials(customer) || '-';
@@ -748,7 +754,7 @@ function renderCustomerRow(customer) {
     const viewActionLabel = translateKey('search.viewAction', {}, 'Bekijken');
 
     return `
-        <tr class="result-row${selected ? ' is-selected' : ''}"${selected ? ' aria-current="true"' : ''} data-action="select-customer" data-arg-customer-id="${customer.id}">
+        <tr class="result-row${selected ? ' is-selected' : ''}"${selected ? ' aria-current="true"' : ''} data-action="select-customer" ${sourceAttribute} data-arg-customer-id="${customer.id}">
             <td class="result-row-lastname" data-feedback-sensitive="name">${lastNameSection}${mandantBadgeMarkup}</td>
             <td class="result-row-initials">
                 <div class="result-initials-content"><span class="initials-value" data-feedback-sensitive="name">${initials}</span></div>
@@ -761,7 +767,7 @@ function renderCustomerRow(customer) {
             <td class="result-row-subscriber-number" data-feedback-sensitive="id">${customerReference}</td>
             <td class="result-row-actions">
                 <div class="result-actions-content">
-                    <button class="btn btn-small btn-secondary" type="button" data-action="select-customer" data-arg-customer-id="${customer.id}" data-action-stop-propagation="true">
+                    <button class="btn btn-small btn-secondary" type="button" data-action="select-customer" ${sourceAttribute} data-arg-customer-id="${customer.id}" data-action-stop-propagation="true">
                         ${viewActionLabel}
                     </button>
                     ${showIdentifyButton ? `
