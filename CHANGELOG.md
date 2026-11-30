@@ -8,6 +8,10 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Changed
+
+- Show customer contact details, subscription terms and customer-specific history together in the selected customer overview. [sc-208112]
+
 ### Fixed
 
 - Use AbelO PPA exact person search for the Preview address fallback and return address fields only. [sc-207820]
