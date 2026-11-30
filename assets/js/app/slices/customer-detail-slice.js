@@ -266,6 +266,9 @@ export function displaySubscriptions() {
 
     const currentCustomer = getCurrentCustomer(dependencies);
     subscriptionsList.innerHTML = publications(currentCustomer);
+    for (const cover of subscriptionsList.querySelectorAll?.('.record-cover') || []) {
+        cover.addEventListener('error', () => cover.remove(), { once: true });
+    }
 }
 
 export async function selectCustomer(customerId, options = {}) {

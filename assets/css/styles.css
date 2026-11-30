@@ -2055,25 +2055,51 @@ select option {
 
 #customerDetail .subscriptions-list { gap: var(--space-3); }
 .record-publication {
-    border: 1px solid var(--border-control);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-4);
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface);
     overflow-wrap: anywhere;
 }
+.record-cover {
+    flex: none;
+    width: clamp(4rem, 8vw, 6.25rem);
+    height: auto;
+    max-height: 10rem;
+    object-fit: contain;
+    object-position: top;
+    border-radius: var(--radius-md);
+}
+.record-publication-body { flex: 1; min-width: 0; }
 .record-publication header, .record-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
 }
-.record-publication header { background: var(--surface-data); }
+.record-actions { margin-top: var(--space-2); }
+.record-publication header { padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-subtle); }
 .record-publication .subscription-name { flex: 1 1 12rem; margin: 0; }
 .record-kind, .record-note { font-size: var(--font-size-label); }
+.record-kind {
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-md);
+    background: var(--surface-data);
+}
+@media (max-width: 40rem) {
+    .record-publication { display: block; }
+    .record-cover { float: inline-start; width: 3.25rem; margin: 0 var(--space-3) var(--space-2) 0; }
+    .record-terms { clear: both; }
+}
 .record-publication .status-future { color: var(--action); background: var(--surface); }
 .record-terms {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
     gap: var(--space-2) var(--space-4);
-    padding: var(--space-3);
+    padding-top: var(--space-2);
     margin: 0;
     font-size: var(--font-size-label);
 }

@@ -45,6 +45,16 @@ function payerLabel(sub, customer) {
     if (sub.requesterPersonId == null) return null;
     return String(sub.requesterPersonId) === String(customer.id) ? overviewLabel('self') : sub.requesterPersonId;
 }
+const coverTitles = new Set(['avrobode', 'kromagazine', 'mikrogids', 'ncrvgids', 'televizier', 'troskompas', 'tvkrant']);
+function publicationCover(sub) {
+    if (sub.kind === 'membership') return '';
+    const title = [sub.fullTitle, sub.magazine]
+        .map((name) => String(name || '').toLowerCase().replace(/[ -]/g, ''))
+        .find((name) => coverTitles.has(name));
+    if (!title) return '';
+    const base = globalThis.kiwiBasePath || '';
+    return `<img class="record-cover" src="${escapeText(base)}/api/v1/catalog/covers/${title}" alt="" width="100" height="145" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+}
 function publicationCard(sub, customer, today) {
     const status = publicationStatus(sub, today);
     const title = sub.fullTitle || (sub.magazine !== sub.titleCode && sub.magazine) || overviewLabel('unknownTitle');
@@ -105,6 +115,8 @@ function publicationCard(sub, customer, today) {
         .map(([day, key]) => `${overviewLabel(key)} · ${date(day)}${day > today ? ` · ${overviewLabel('future')}` : ''}`);
     const actions = orderActions(sub, status, customer);
     return `<article class="record-publication">
+        ${publicationCover(sub)}
+        <div class="record-publication-body">
         <header><div class="subscription-name" data-feedback-public>${escapeText(code)} – ${escapeText(title)}</div>
         <span class="record-kind">${overviewLabel(kind)}</span><span class="subscription-status status-${status}">${overviewLabel(status)}</span></header>
         <div class="record-terms">${[datesAndTerms, billing, acquisition].map(fields => '<dl>' + fields.join('') + '</dl>').join('')}</div>
@@ -113,6 +125,7 @@ function publicationCard(sub, customer, today) {
             .map((text) => `<p class="record-note">${escapeText(text)}</p>`)
             .join('')}
         ${actions ? `<div class="record-actions">${actions}</div>` : ''}
+        </div>
     </article>`;
 }
 function publications(customer, today = localCalendarDate()) {

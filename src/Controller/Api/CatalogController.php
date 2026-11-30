@@ -10,6 +10,9 @@ use App\Oidc\OidcConfiguration;
 use App\Oidc\OidcRoleAccess;
 use App\Oidc\RequestOidcContext;
 use App\Service\PocCatalogService;
+use App\Service\PublicationCover;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -25,6 +28,15 @@ final class CatalogController extends AbstractApiController
         private readonly PocCatalogService $catalog,
     ) {
         parent::__construct($requestOidcContext, $oidcRoleAccess, $oidcConfiguration, $jsonRequestDecoder);
+    }
+
+    #[Route('/covers/{title}', name: 'api_catalog_cover', methods: ['GET'])]
+    public function cover(Request $request, string $title, PublicationCover $covers): Response
+    {
+        $this->requireApiAccess($request);
+        $url = $covers->url($title);
+
+        return null === $url ? new Response('', Response::HTTP_NOT_FOUND) : new RedirectResponse($url);
     }
 
     #[Route('/articles', name: 'api_catalog_articles', methods: ['GET'])]

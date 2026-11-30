@@ -41,6 +41,7 @@ final class ApiRoutePolicy
         'api_call_session_write' => 'kiwi.local.write',
         'api_catalog_article' => 'kiwi.read',
         'api_catalog_article_order_quote' => 'kiwi.read',
+        'api_catalog_cover' => 'kiwi.read',
         'api_catalog_articles' => 'kiwi.read',
         'api_catalog_delivery_calendar' => 'kiwi.read',
         'api_catalog_disposition_options' => 'kiwi.read',
