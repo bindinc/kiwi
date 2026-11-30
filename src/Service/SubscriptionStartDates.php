@@ -20,10 +20,15 @@ final class SubscriptionStartDates
     ) {
     }
 
+    public static function isMembership(string $productCode): bool
+    {
+        return in_array($productCode, ['ATV', 'ATL', 'ATM', 'STKN'], true);
+    }
+
     public static function describe(WebaboOffer $offer): array
     {
         $productCode = trim($offer->getProductCode() ?? '');
-        $isMembership = in_array($productCode, ['ATV', 'ATL', 'ATM', 'STKN'], true);
+        $isMembership = self::isMembership($productCode);
         $variants = $offer->getRawPayload()['variantCodeList'] ?? [];
         $variants = is_array($variants) ? $variants : [];
         $variants = array_filter($variants, static fn (mixed $code): bool => is_string($code) && '' !== trim($code));

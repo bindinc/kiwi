@@ -50,6 +50,7 @@ final class ApiRoutePolicy
         'api_customer_contact_history_read' => 'kiwi.read',
         'api_customer_delivery_remarks' => 'kiwi.write',
         'api_customer_editorial_complaints' => 'kiwi.write',
+        'api_customer_order_history' => 'kiwi.read',
         'api_customer_read' => 'kiwi.read',
         'api_customer_subscription_summaries' => 'kiwi.read',
         'api_customer_update' => 'kiwi.write',

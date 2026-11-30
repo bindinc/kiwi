@@ -162,6 +162,7 @@ final class CustomerController extends AbstractApiController
         } else {
             $numericCustomerId = $this->parseIntValue($customerId, 'customerId', required: true, errorCode: 'invalid_route_parameter');
             $customer = $this->stateService->getCustomer($request->getSession(), $numericCustomerId);
+            $customer['canEditProfile'] = \App\Security\AuthorizationContext::fromSessionData($request->getSession()->all())?->canWrite() ?? false;
         }
 
         $this->customerAuditService->recordProfileOpened(
@@ -183,6 +184,25 @@ final class CustomerController extends AbstractApiController
         \App\Security\BusinessAccess::requireSessionWrite($request->getSession());
         throw new ApiProblemException(409, 'upstream_concurrency_unverified',
             'Address writes require verified atomic upstream version control.');
+    }
+
+    #[Route('/{customerId}/orders/{orderId}/{section}', name: 'api_customer_order_history', methods: ['GET'], requirements: ['orderId' => '[A-Za-z0-9_-]+', 'section' => 'revisions|complaints|intermissions'])]
+    public function orderHistory(Request $request, string $customerId, string $orderId, string $section, PersonSearchClient $client): JsonResponse
+    {
+        $this->requireApiAccess($request);
+        $credential = trim($request->query->getString('credentialKey'));
+        if ('' === $credential) {
+            throw new ApiProblemException(400, 'credential_required', 'Select a customer source');
+        }
+        $page = $this->parseQueryInt($request, 'page', 0, 0) ?? 0;
+        try {
+            return $this->json($client->getOrderHistory($customerId, $credential, $orderId, $section, $page), headers: ['Cache-Control' => 'no-store']);
+        } catch (SubscriptionApiResponseException $error) {
+            if (404 === $error->getStatusCode()) throw new ApiProblemException(404, 'order_not_found', 'Order unavailable');
+            throw new ApiProblemException(503, 'history_unavailable', 'Order history unavailable');
+        } catch (\RuntimeException) {
+            throw new ApiProblemException(503, 'history_unavailable', 'Order history unavailable');
+        }
     }
 
     #[Route('/{customerId}', name: 'api_customer_update', methods: ['PATCH'], requirements: ['customerId' => '\d+'])]

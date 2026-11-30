@@ -236,6 +236,41 @@ final class PersonSearchClientTest extends TestCase
         );
     }
 
+    public function testOrderHistoryChecksOwnerBeforeLoadingMemos(): void
+    {
+        $path = $this->writeClientSecretsFileWithNamedCredentials(['demo' => ['username' => 'demo', 'password' => 'test']]);
+        $http = new MockHttpClient([
+            new MockResponse('{"access_token":"fixture","expires_in":3600}'),
+            new MockResponse('{"rId":"11","customer":{"rId":"other"}}'),
+        ]);
+        $client = $this->createClient($http, dirname($path));
+
+        $this->expectException(\App\SubscriptionApi\SubscriptionApiResponseException::class);
+        try {
+            $client->getOrderHistory('selected', 'demo', '11', 'complaints', 0);
+        } finally {
+            self::assertSame(2, $http->getRequestsCount());
+        }
+    }
+
+    public function testComplaintHistoryReturnsPagedNotesForTheSelectedOrder(): void
+    {
+        $path = $this->writeClientSecretsFileWithNamedCredentials(['demo' => ['username' => 'demo', 'password' => 'test']]);
+        $list = new MockResponse('{"content":[{"startDate":"2026-11-01","reason":{"description":"Damaged"},"memo":{"text":"Replacement requested"}}],"totalPages":3}');
+        $http = new MockHttpClient([
+            new MockResponse('{"access_token":"fixture","expires_in":3600}'),
+            new MockResponse('{"rId":"11","customer":{"rId":"selected"}}'),
+            $list,
+        ]);
+
+        $history = $this->createClient($http, dirname($path))->getOrderHistory('selected', 'demo', '11', 'complaints', 1);
+
+        self::assertSame('Replacement requested', $history['items'][0]['memo']);
+        self::assertSame('Damaged', $history['items'][0]['label']);
+        self::assertTrue($history['hasMore']);
+        self::assertStringEndsWith('/orders/11/complaints?page=1&pagesize=20', $list->getRequestUrl());
+    }
+
     public function testUnauthorizedSearchRetriesWithFreshToken(): void
     {
         $clientSecretsPath = $this->writeClientSecretsFile([
