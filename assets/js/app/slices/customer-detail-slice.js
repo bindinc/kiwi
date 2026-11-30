@@ -1,7 +1,8 @@
-import { interfaceIcon, iconLabel } from '../interface-icons.js';
+import { interfaceIcon } from '../interface-icons.js';
 import { getGlobalScope } from '../services.js';
-import { getSubscriptionDurationDisplay } from '../subscription-shared-helpers.js';
-import { displayContactHistory, formatDate } from './contact-history-slice.js';
+import { publications, renderHistory, overviewLabel } from '../customer-overview.js';
+import { selectedSearchResult } from './customer-search-slice.js';
+import { displayContactHistory } from './contact-history-slice.js';
 
 const CUSTOMER_DETAIL_SLICE_NAMESPACE = 'kiwiCustomerDetailSlice';
 let customerDetailDependenciesResolver = null;
@@ -121,6 +122,11 @@ function mergeCustomerDetail(cachedCustomer, detailCustomer) {
     return mergedCustomer;
 }
 
+function detailFromSource(searchResult, detail) {
+    if (searchResult?.sourceSystem === 'subscription-api') return mergeCustomerDetail(searchResult, detail);
+    return detail;
+}
+
 function setElementText(id, value) {
     if (typeof document === 'undefined') {
         return;
@@ -184,7 +190,7 @@ function buildCustomerAddressLine(customer) {
     const address = customer.address || '';
     const postalCode = customer.postalCode || '';
     const city = customer.city || '';
-    return `${address}, ${postalCode} ${city}`.trim();
+    return [address, [postalCode, city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || overviewLabel('unknown');
 }
 
 function getCurrentCustomer(dependencies) {
@@ -192,204 +198,6 @@ function getCurrentCustomer(dependencies) {
         return null;
     }
     return dependencies.getCurrentCustomer();
-}
-
-function getSubscriptionMetadata(dependencies, subscription) {
-    const pricingInfo = getSubscriptionDurationDisplay(subscription);
-    const requesterMeta = typeof dependencies.getSubscriptionRequesterMetaLine === 'function'
-        ? dependencies.getSubscriptionRequesterMetaLine(subscription)
-        : '';
-
-    return {
-        pricingInfo,
-        requesterMeta
-    };
-}
-
-function isReadOnlySubscription(subscription) {
-    return String(subscription && subscription.sourceSystem || '').trim() === 'subscription-api';
-}
-
-function renderActiveSubscriptions(subscriptions, dependencies) {
-    if (!Array.isArray(subscriptions) || subscriptions.length === 0) {
-        return '';
-    }
-
-    const rows = subscriptions.map((subscription) => {
-        const { pricingInfo, requesterMeta } = getSubscriptionMetadata(dependencies, subscription);
-        const actionsMarkup = isReadOnlySubscription(subscription)
-            ? ''
-            : `
-                <button class="icon-btn" type="button" data-action="edit-subscription" data-arg-sub-id="${subscription.id}" title="${translateLabel(dependencies, 'subscription.editTitle', 'Bewerken')}" aria-label="${translateLabel(dependencies, 'subscription.editTitle', 'Bewerken')}">${interfaceIcon('edit')}</button>
-                <button class="icon-btn" type="button" data-action="cancel-subscription" data-arg-sub-id="${subscription.id}" title="${translateLabel(dependencies, 'subscription.cancelTitle', 'Opzeggen')}" aria-label="${translateLabel(dependencies, 'subscription.cancelTitle', 'Opzeggen')}">${interfaceIcon('ban')}</button>
-            `;
-
-        return `
-            <div class="subscription-item">
-                <div class="subscription-info">
-                    <div class="subscription-name" data-feedback-public>${subscription.magazine}</div>
-                    <div class="subscription-details">
-                        ${translateLabel(dependencies, 'subscription.startLabel', 'Start')}: ${formatDate(subscription.startDate)} •
-                        ${translateLabel(dependencies, 'subscription.lastEditionLabel', 'Laatste editie')}: ${formatDate(subscription.lastEdition)}<br>
-                        ${pricingInfo}${requesterMeta}
-                    </div>
-                </div>
-                <div class="subscription-actions">
-                    <span class="subscription-status status-active">${translateLabel(dependencies, 'subscription.statusActive', 'Actief')}</span>
-                    ${actionsMarkup}
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    return `
-        <div class="subscription-group">
-            <h4 class="subscription-group-title">${translateLabel(dependencies, 'subscription.groupActive', 'Actieve Abonnementen')}</h4>
-            ${rows}
-        </div>
-    `;
-}
-
-function renderEndedSubscriptions(subscriptions, dependencies) {
-    if (!Array.isArray(subscriptions) || subscriptions.length === 0) {
-        return '';
-    }
-
-    const rows = subscriptions.map((subscription) => {
-        const { pricingInfo, requesterMeta } = getSubscriptionMetadata(dependencies, subscription);
-        const statusClass = subscription.status === 'cancelled' ? 'status-cancelled' : 'status-ended';
-        const statusText = subscription.status === 'cancelled'
-            ? translateLabel(dependencies, 'subscription.statusCancelled', 'Opgezegd')
-            : translateLabel(dependencies, 'subscription.statusEnded', 'Beëindigd');
-        const endDateLabel = subscription.endDate
-            ? `${translateLabel(dependencies, 'subscription.endLabel', 'Einde')}: ${formatDate(subscription.endDate)} • `
-            : '';
-        const actionsMarkup = isReadOnlySubscription(subscription)
-            ? ''
-            : `
-                <button class="btn btn-small btn-secondary btn-winback" type="button" data-action="start-winback-for-subscription" data-arg-sub-id="${subscription.id}" title="${translateLabel(dependencies, 'subscription.winbackTitle', 'Winback/Opzegging')}">
-                    ${iconLabel('target', translateLabel(dependencies, 'subscription.winbackAction', 'Winback/Opzegging'), 'subscription.winbackAction')}
-                </button>
-            `;
-
-        return `
-            <div class="subscription-item subscription-ended">
-                <div class="subscription-info">
-                    <div class="subscription-name" data-feedback-public>${subscription.magazine}</div>
-                    <div class="subscription-details">
-                        ${translateLabel(dependencies, 'subscription.startLabel', 'Start')}: ${formatDate(subscription.startDate)} •
-                        ${endDateLabel}
-                        ${translateLabel(dependencies, 'subscription.lastEditionLabel', 'Laatste editie')}: ${formatDate(subscription.lastEdition)}<br>
-                        ${pricingInfo}${requesterMeta}
-                    </div>
-                </div>
-                <div class="subscription-actions">
-                    <span class="subscription-status ${statusClass}">${statusText}</span>
-                    ${actionsMarkup}
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    return `
-        <div class="subscription-group">
-            <h4 class="subscription-group-title">${translateLabel(dependencies, 'subscription.groupEnded', 'Beëindigde Abonnementen')}</h4>
-            ${rows}
-        </div>
-    `;
-}
-
-function renderRestitutedSubscriptions(subscriptions, dependencies) {
-    if (!Array.isArray(subscriptions) || subscriptions.length === 0) {
-        return '';
-    }
-
-    const rows = subscriptions.map((subscription) => {
-        const { pricingInfo, requesterMeta } = getSubscriptionMetadata(dependencies, subscription);
-        const endDateLabel = subscription.endDate
-            ? `${translateLabel(dependencies, 'subscription.endLabel', 'Einde')}: ${formatDate(subscription.endDate)} • `
-            : '';
-        const refundInfo = subscription.refundInfo
-            ? `<br>${translateLabel(dependencies, 'subscription.refundToLabel', 'Restitutie naar')}: ${subscription.refundInfo.email}`
-            : '';
-        const actionsMarkup = isReadOnlySubscription(subscription)
-            ? ''
-            : `
-                <button class="btn btn-small btn-secondary" type="button" data-action="revert-restitution" data-arg-sub-id="${subscription.id}" title="${translateLabel(dependencies, 'subscription.transferToOtherTitle', 'Overzetten naar andere persoon')}">
-                    ${iconLabel('transfer', translateLabel(dependencies, 'subscription.transferAction', 'Overzetten'), 'subscription.transferAction')}
-                </button>
-            `;
-
-        return `
-            <div class="subscription-item subscription-restituted">
-                <div class="subscription-info">
-                    <div class="subscription-name" data-feedback-public>${subscription.magazine}</div>
-                    <div class="subscription-details">
-                        ${translateLabel(dependencies, 'subscription.startLabel', 'Start')}: ${formatDate(subscription.startDate)} •
-                        ${endDateLabel}
-                        ${translateLabel(dependencies, 'subscription.lastEditionLabel', 'Laatste editie')}: ${formatDate(subscription.lastEdition)}<br>
-                        ${pricingInfo}${requesterMeta}${refundInfo}
-                    </div>
-                </div>
-                <div class="subscription-actions">
-                    <span class="subscription-status status-restituted">${translateLabel(dependencies, 'subscription.statusRestituted', 'Gerestitueerd')}</span>
-                    ${actionsMarkup}
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    return `
-        <div class="subscription-group">
-            <h4 class="subscription-group-title">${translateLabel(dependencies, 'subscription.groupRestituted', 'Gerestitueerde Abonnementen')}</h4>
-            ${rows}
-        </div>
-    `;
-}
-
-function renderTransferredSubscriptions(subscriptions, dependencies) {
-    if (!Array.isArray(subscriptions) || subscriptions.length === 0) {
-        return '';
-    }
-
-    const rows = subscriptions.map((subscription) => {
-        const { pricingInfo, requesterMeta } = getSubscriptionMetadata(dependencies, subscription);
-        let transferInfo = '';
-        if (subscription.transferredTo) {
-            const transferNameParts = [
-                subscription.transferredTo.firstName || '',
-                subscription.transferredTo.middleName || '',
-                subscription.transferredTo.lastName || ''
-            ]
-                .map((part) => String(part).trim())
-                .filter(Boolean);
-            const transferName = transferNameParts.join(' ');
-            transferInfo = `<br>${translateLabel(dependencies, 'subscription.transferredToLabel', 'Overgezet naar')}: ${transferName} (${subscription.transferredTo.email})`;
-        }
-
-        return `
-            <div class="subscription-item subscription-transferred">
-                <div class="subscription-info">
-                    <div class="subscription-name" data-feedback-public>${subscription.magazine}</div>
-                    <div class="subscription-details">
-                        Start: ${formatDate(subscription.startDate)} •
-                        Laatste editie: ${formatDate(subscription.lastEdition)}<br>
-                        ${pricingInfo}${requesterMeta}${transferInfo}
-                    </div>
-                </div>
-                <div class="subscription-actions">
-                    <span class="subscription-status status-transferred">Overgezet</span>
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    return `
-        <div class="subscription-group">
-            <h4 class="subscription-group-title">${translateLabel(dependencies, 'subscription.groupTransferred', 'Overgezette Abonnementen')}</h4>
-            ${rows}
-        </div>
-    `;
 }
 
 export function displayDeceasedStatusBanner() {
@@ -457,29 +265,10 @@ export function displaySubscriptions() {
     }
 
     const currentCustomer = getCurrentCustomer(dependencies);
-    const subscriptions = currentCustomer && Array.isArray(currentCustomer.subscriptions)
-        ? currentCustomer.subscriptions
-        : [];
-    if (subscriptions.length === 0) {
-        subscriptionsList.innerHTML = `<p class="empty-state-small">${translateLabel(dependencies, 'subscription.none', 'Geen abonnementen')}</p>`;
-        return;
+    subscriptionsList.innerHTML = publications(currentCustomer);
+    for (const cover of subscriptionsList.querySelectorAll?.('.record-cover') || []) {
+        cover.addEventListener('error', () => cover.remove(), { once: true });
     }
-
-    const activeSubscriptions = subscriptions.filter((subscription) => subscription.status === 'active');
-    const endedSubscriptions = subscriptions.filter((subscription) => subscription.status === 'ended' || subscription.status === 'cancelled');
-    const restitutedSubscriptions = subscriptions.filter((subscription) => subscription.status === 'restituted');
-    const transferredSubscriptions = subscriptions.filter((subscription) => subscription.status === 'transferred');
-
-    const sections = [
-        renderActiveSubscriptions(activeSubscriptions, dependencies),
-        renderEndedSubscriptions(endedSubscriptions, dependencies),
-        renderRestitutedSubscriptions(restitutedSubscriptions, dependencies),
-        renderTransferredSubscriptions(transferredSubscriptions, dependencies)
-    ]
-        .filter(Boolean)
-        .join('');
-
-    subscriptionsList.innerHTML = sections;
 }
 
 export async function selectCustomer(customerId, options = {}) {
@@ -516,7 +305,7 @@ export async function selectCustomer(customerId, options = {}) {
 
     if (apiClient && dependencies.personsApiUrl) {
         try {
-            const detailUrl = buildCustomerDetailUrl(dependencies.personsApiUrl, normalizedCustomerId, cachedCustomer);
+            const detailUrl = buildCustomerDetailUrl(dependencies.personsApiUrl, cachedCustomer?.personId || normalizedCustomerId, cachedCustomer);
             customer = await apiClient.get(detailUrl, {
                 signal: selectionContext ? selectionContext.signal : undefined
             });
@@ -527,7 +316,8 @@ export async function selectCustomer(customerId, options = {}) {
                 if (options.requireFresh) throw new Error('The selected customer changed during reload');
                 return;
             }
-            customer = mergeCustomerDetail(cachedCustomer, customer);
+            // A detailed replay supersedes prior search and outbox snapshots, including cleared values.
+            customer = detailFromSource(cachedCustomer, customer);
         } catch (error) {
             if (options.requireFresh) {
                 if (selectionContext && typeof dependencies.abandonCustomerSelection === 'function') dependencies.abandonCustomerSelection(selectionContext);
@@ -539,24 +329,9 @@ export async function selectCustomer(customerId, options = {}) {
                 return;
             }
 
-            const canUseCachedCustomer = !selectionContext?.previousContext && cachedCustomer
-                && String(cachedCustomer.sourceSystem || '').trim() === 'subscription-api';
-            if (canUseCachedCustomer) {
-                customer = { ...cachedCustomer, addressValidation: { status: 'blocked' } };
-            } else {
-                if (typeof dependencies.showToast === 'function') {
-                    dependencies.showToast(
-                        translateLabel(dependencies, 'customer.detailLoadFailed', 'Kon klantdetail niet laden'),
-                        'error',
-                        { recordContactHistory: false }
-                    );
-                }
-                console.error('Kon klantdetail niet laden via API', error);
-                if (selectionContext && typeof dependencies.abandonCustomerSelection === 'function') {
-                    dependencies.abandonCustomerSelection(selectionContext);
-                }
-                return;
-            }
+            dependencies.showToast?.(translateLabel(dependencies, 'customer.detailLoadFailed', 'Kon klantdetail niet laden'), 'error', { recordContactHistory: false });
+            if (selectionContext) dependencies.abandonCustomerSelection?.(selectionContext);
+            return;
         }
     }
 
@@ -599,8 +374,14 @@ export async function selectCustomer(customerId, options = {}) {
     setElementDisplay('customerOutboxPreview', selectedCustomer.provisional ? 'block' : 'none');
     setElementText('customerName', buildCustomerHeader(selectedCustomer));
     setElementText('customerAddress', buildCustomerAddressLine(selectedCustomer));
-    setElementText('customerEmail', selectedCustomer.email || '');
-    setElementText('customerPhone', selectedCustomer.phone || '');
+    setElementText('customerEmail', selectedCustomer.email || overviewLabel('unknown'));
+    setElementText('customerPhone', selectedCustomer.phone || overviewLabel('unknown'));
+
+    const iban = selectedCustomer.iban?.replace(/\s+/g, '');
+    setElementText('customerBank', iban ? iban.slice(0, 2) + ' •••• ' + iban.slice(-4) : overviewLabel('unknown'));
+    const external = selectedCustomer.sourceSystem === 'subscription-api';
+    setElementDisplay('customerSourceReadOnly', external ? 'block' : 'none');
+    renderHistory(selectedCustomer, dependencies.personsApiUrl, apiClient);
 
     displayDeceasedStatusBanner();
     displaySubscriptions();
@@ -647,7 +428,9 @@ export function registerCustomerDetailSlice(actionRouter) {
             if (payload.customerId === undefined || payload.customerId === null) {
                 return;
             }
-            void Promise.resolve(selectCustomer(payload.customerId)).catch((error) => {
+            const sourceCustomer = payload.credentialKey === undefined ? null : selectedSearchResult(payload.customerId, String(payload.credentialKey));
+            if (payload.credentialKey && !sourceCustomer) return;
+            void Promise.resolve(selectCustomer(payload.customerId, { sourceCustomer })).catch((error) => {
                 console.error('Kon klantselectie niet verwerken', error);
             });
         }

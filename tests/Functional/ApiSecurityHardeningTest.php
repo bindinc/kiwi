@@ -110,6 +110,7 @@ final class ApiSecurityHardeningTest extends WebTestCase
                 'articleId', 'customerId', 'subscriptionId', 'orderId' => '1',
                 'salesCode' => 'AVRV519',
                 'action' => 'pause',
+                'section' => 'revisions',
                 default => '1',
             };
         }, $path);

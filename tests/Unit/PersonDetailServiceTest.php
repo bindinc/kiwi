@@ -64,9 +64,11 @@ final class PersonDetailServiceTest extends TestCase
                         'activeFrom' => '2024-01-01',
                         'activeTo' => '2027-01-01',
                         'division' => ['rId' => '14'],
+                        'billing' => ['payer' => ['rId' => 'different', 'personNumber' => '310030'], 'price' => ['name' => 'NL']],
                         'orderItem' => [
                             'product' => [
-                                'name' => 'Mikrogids',
+                                'name' => 'ATL',
+                                'description' => 'AVROTROS Lidmaatschap',
                             ],
                         ],
                     ],
@@ -89,7 +91,14 @@ final class PersonDetailServiceTest extends TestCase
 
         self::assertSame('11860448', $payload['personId']);
         self::assertCount(1, $payload['subscriptions']);
-        self::assertSame('Mikrogids', $payload['subscriptions'][0]['magazine']);
+        $order = $payload['subscriptions'][0];
+        self::assertSame('ATL', $order['titleCode']);
+        self::assertSame('AVROTROS Lidmaatschap', $order['fullTitle']);
+        self::assertSame('membership', $order['kind']);
+        self::assertSame('NL', $order['priceGroup']);
+        self::assertSame('310030', $order['payer']);
+        self::assertNull($order['outstandingAmount'] ?? null);
+        self::assertSame('loaded', $payload['ordersState']);
         self::assertSame('active', $payload['subscriptions'][0]['status']);
         self::assertSame(
             'https://example.invalid/subscription/public/orders?page=0&pagesize=500&customerPersonId=11860448',
@@ -121,6 +130,7 @@ final class PersonDetailServiceTest extends TestCase
 
         self::assertSame('11860448', $payload['personId']);
         self::assertSame([], $payload['subscriptions']);
+        self::assertSame('unavailable', $payload['ordersState']);
         self::assertSame('subscription-api', $payload['sourceSystem']);
     }
 

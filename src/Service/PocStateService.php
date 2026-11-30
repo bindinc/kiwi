@@ -155,9 +155,19 @@ final class PocStateService
             throw new ApiProblemException(409, 'upstream_edit_required', 'Use the protected upstream editing endpoints');
         }
         $allowedFields = ['salutation', 'firstName', 'middleName', 'lastName', 'birthday', 'postalCode',
-            'street', 'houseNumberAddition', 'addressExtension', 'countryCode', 'city', 'email', 'phone', 'optinEmail', 'optinPhone', 'optinPost', 'houseNumber', 'address'];
+            'street', 'houseNumberAddition', 'addressExtension', 'countryCode', 'city', 'email', 'phone', 'optinEmail', 'optinPhone', 'optinPost', 'houseNumber', 'address', 'iban'];
         if ([] !== array_diff(array_keys($payload), $allowedFields)) {
             throw new ApiProblemException(400, 'invalid_fields', 'Unknown or protected customer fields');
+        }
+        if (array_key_exists('iban', $payload)) {
+            $iban = $payload['iban'];
+            if (!is_string($iban)) throw new ApiProblemException(422, 'invalid_iban', 'Ongeldige bankrekening');
+            $iban = strtoupper(preg_replace('/\s+/u', '', $iban) ?? '');
+            $validator = \Symfony\Component\Validator\Validation::createValidator();
+            if ('' !== $iban && count($validator->validate($iban, new \Symfony\Component\Validator\Constraints\Iban())) > 0) {
+                throw new ApiProblemException(422, 'invalid_iban', 'Ongeldige bankrekening');
+            }
+            $payload['iban'] = $iban;
         }
         foreach ($payload as $key => $value) {
             $state['customers'][$index][$key] = $value;

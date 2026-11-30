@@ -52,16 +52,59 @@ final class PersonSearchClient
     /**
      * @return array<string, mixed>
      */
-    public function getOrders(string|int $customerPersonId, ?string $credentialName = null): array
+    public function getOrders(string|int $customerPersonId, ?string $credentialName = null, int $page = 0): array
     {
         $credential = $this->configProvider->getConfig()->getCredential($credentialName);
 
         return $this->requestJson(
             $credential->name,
-            $this->buildOrdersUrl((string) $customerPersonId),
+            $this->buildOrdersUrl((string) $customerPersonId, $page),
             'orders',
             false,
         );
+    }
+
+    /** Only expose order history after verifying its current customer with the same credential. */
+    public function getOrderHistory(string $personId, string $credentialName, string $orderId, string $section, int $page): array
+    {
+        if (!in_array($section, ['revisions', 'complaints', 'intermissions'], true)) {
+            throw new \InvalidArgumentException('Unknown order history section');
+        }
+
+        $base = rtrim($this->resolvePpaBaseUrl(), '/').'/public/orders/'.rawurlencode($orderId);
+        $order = $this->requestJson($credentialName, $base, 'order detail', false);
+        if (($order['rId'] ?? null) !== $orderId || ($order['customer']['rId'] ?? null) !== $personId) {
+            throw new SubscriptionApiResponseException('Order not available for this customer', 404);
+        }
+
+        $result = $this->requestJson($credentialName, $base.'/'.$section.'?'.http_build_query(['page' => $page, 'pagesize' => 20]), 'order history', false);
+        if (!is_array($result['content'] ?? null)) {
+            throw new \RuntimeException('History list missing');
+        }
+
+        $items = [];
+        foreach ($result['content'] as $entry) {
+            if (!is_array($entry)) continue;
+            if ('revisions' === $section) {
+                if (($entry['customer']['rId'] ?? null) !== $personId) continue;
+                $items[] = [
+                    'start' => $entry['activeFrom'] ?? null, 'end' => $entry['activeTo'] ?? null,
+                    'label' => $entry['orderItem']['product']['description'] ?? $entry['orderItem']['product']['name'] ?? null,
+                    'type' => $entry['orderItem']['subscriptionType']['name'] ?? null,
+                    'paymentMethod' => $entry['billing']['paymentMethod']['name'] ?? null,
+                    'priceGroup' => $entry['billing']['price']['name'] ?? null,
+                ];
+            } else {
+                $complaint = 'complaints' === $section;
+                $items[] = [
+                    'start' => $entry['startDate'] ?? null, 'end' => $entry['endDate'] ?? null,
+                    'label' => $complaint ? ($entry['reason']['description'] ?? $entry['complaintType']['name'] ?? null)
+                        : ($entry['intermissionType']['description'] ?? null),
+                    'memo' => $complaint ? ($entry['memo']['text'] ?? null) : ($entry['memo'] ?? null),
+                ];
+            }
+        }
+        return ['items' => $items, 'hasMore' => $page + 1 < ($result['totalPages'] ?? 1)];
     }
 
     public function getMainAddress(string $personId, string $credentialName): array
@@ -90,7 +133,7 @@ final class PersonSearchClient
         );
     }
 
-    private function buildOrdersUrl(string $customerPersonId): string
+    private function buildOrdersUrl(string $customerPersonId, int $page): string
     {
         $normalizedCustomerPersonId = trim($customerPersonId);
         if ('' === $normalizedCustomerPersonId) {
@@ -101,7 +144,7 @@ final class PersonSearchClient
             '%s/public/orders?%s',
             rtrim($this->resolvePpaBaseUrl(), '/'),
             http_build_query([
-                'page' => 0,
+                'page' => $page,
                 'pagesize' => 500,
                 'customerPersonId' => $normalizedCustomerPersonId,
             ]),

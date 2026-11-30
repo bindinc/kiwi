@@ -1154,6 +1154,7 @@ export function editCustomer() {
         return;
     }
 
+    if (currentCustomer.canEditProfile === false) return;
     if (resumeFormDraft(getElementById('editCustomerForm'), String(currentCustomer.id))) return;
 
     setInputValue('editCustomerId', currentCustomer.id);
@@ -1179,6 +1180,7 @@ export function editCustomer() {
 
     callLegacyFunction('setBirthdayFields', 'edit', currentCustomer.birthday);
 
+    setInputValue('editIban', currentCustomer.iban || '');
     setInputValue('editEmail', currentCustomer.email || '');
     setInputValue('editPhone', currentCustomer.phone || '');
 
@@ -1225,6 +1227,8 @@ export async function saveCustomerEdit(event) {
         optinPost: getCheckedValue('editOptinPost', null)
     };
 
+    const iban = getInputValue('editIban').trim();
+    if (iban !== (customer.iban || '')) updates.iban = iban;
     Object.assign(updates, getAddressSubmission('edit'));
     updates.address = `${updates.street} ${updates.houseNumber}${updates.houseNumberAddition ? ` ${updates.houseNumberAddition}` : ''}`;
 

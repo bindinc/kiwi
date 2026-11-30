@@ -74,6 +74,46 @@ final class SubscriptionOrderNormalizer
         ];
     }
 
+    /** Detail-only fields. Search summaries retain their existing response and classification. */
+    public function overview(array $order, HupApiCredential $credential, string $personId, string $personNumber): array
+    {
+        $subscription = $this->normalizeOrder($order, $credential);
+        $item = $order['orderItem'] ?? [];
+        $product = $item['product'] ?? [];
+        $billing = $order['billing'] ?? [];
+        $code = $this->normalizeNullableString($product['name'] ?? null);
+        // Older responses also use name for the full publication title.
+        $titleCode = $code && preg_match('/^[A-Z0-9_-]+$/D', $code) ? $code : null;
+        $title = $this->normalizeNullableString($product['description'] ?? null) ?? ($titleCode ? null : $code);
+        $payerId = $this->normalizeNullableString($billing['payer']['rId'] ?? null);
+
+        $payerNumber = $this->normalizeNullableString($billing['payer']['personNumber'] ?? null);
+        $isOwnAccount = null !== $payerId ? $payerId === $personId : (null !== $payerNumber && $payerNumber === $personNumber);
+        $subscription['startDate'] = $this->normalizeDateString($order['orderStartDate'] ?? null) ?? $subscription['startDate'];
+        $effectiveFrom = max($subscription['startDate'], $this->normalizeDateString($order['activeFrom'] ?? null) ?? '');
+        if ('active' === $subscription['status']) {
+            $today = (new \DateTimeImmutable('today', new \DateTimeZone('Europe/Amsterdam')))->format('Y-m-d');
+            if ('' === $effectiveFrom) $subscription['status'] = 'unknown';
+            if ($effectiveFrom > $today) $subscription['status'] = 'future';
+        }
+
+        return $subscription + [
+            'titleCode' => $titleCode,
+            'fullTitle' => $title,
+            'kind' => $titleCode ? (\App\Service\SubscriptionStartDates::isMembership($titleCode) ? 'membership' : 'guide') : null,
+            'subscriptionType' => $item['subscriptionType']['name'] ?? null,
+            'priceGroup' => $billing['price']['name'] ?? null,
+            'terminationReason' => $order['termination']['type']['name'] ?? null,
+            'terminationDate' => $this->normalizeDateString($order['termination']['terminationDate'] ?? null),
+            'paymentMethod' => $billing['paymentMethod']['name'] ?? null,
+            'invoiceFrequency' => $billing['invoiceMethod']['name'] ?? null,
+            'payer' => $isOwnAccount ? 'self' : $payerNumber,
+            'conversionType' => $item['conversion']['conversionType']['name'] ?? null,
+            'conversionDate' => $this->normalizeDateString($item['conversion']['conversionDate'] ?? null),
+            'historyOrderId' => $this->normalizeNullableString($order['rId'] ?? null),
+        ];
+    }
+
     private function resolveSubscriptionStatus(?string $endDate, bool $hasTermination): string
     {
         if (null === $endDate) {

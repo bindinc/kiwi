@@ -23,6 +23,9 @@ final class PersonDetailService
     {
         $credential = $this->configProvider->getConfig()->getCredential($credentialName);
         $payload = $this->personSearchClient->getPerson($personId, $credential->name);
+        if (isset($payload['rId']) && (string) $payload['rId'] !== (string) $personId) {
+            throw new \RuntimeException('The source returned a different person');
+        }
         if ($loadMainAddress) {
             try {
                 $payload['contacts']['addresses'] = [$this->personSearchClient->getMainAddress((string) $personId, $credential->name)];
@@ -33,23 +36,29 @@ final class PersonDetailService
         }
         $normalizedPerson = $this->personSearchResultNormalizer->normalizeDetailPerson($payload, $credential, (string) $personId);
 
-        $normalizedPerson['subscriptions'] = $this->loadSubscriptions($personId, $credential);
-
-        return $normalizedPerson;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function loadSubscriptions(string|int $personId, \App\Webabo\HupApiCredential $credential): array
-    {
+        $normalizedPerson['subscriptions'] = [];
+        $page = 0;
         try {
-            $ordersPayload = $this->personSearchClient->getOrders($personId, $credential->name);
-        } catch (SubscriptionApiResponseException|\RuntimeException) {
-            // Keep customer selection usable even when order enrichment is temporarily unavailable.
-            return [];
+            do {
+                $orders = $this->personSearchClient->getOrders($personId, $credential->name, $page);
+                if (!is_array($orders['content'] ?? null) || ($orders['pageNumber'] ?? $page) !== $page) {
+                    throw new \RuntimeException('Order page unavailable');
+                }
+                foreach ($orders['content'] as $order) {
+                    if (!is_array($order) || (string) ($order['customer']['rId'] ?? $personId) !== (string) $personId) {
+                        continue;
+                    }
+                    $normalizedPerson['subscriptions'][] = $this->subscriptionOrderNormalizer->overview(
+                        $order, $credential, (string) $personId, $normalizedPerson['personNumber']
+                    );
+                }
+                ++$page;
+            } while ($page < ($orders['totalPages'] ?? 1) && [] !== $orders['content']);
+            $normalizedPerson['ordersState'] = $page < ($orders['totalPages'] ?? 1) ? 'partial' : 'loaded';
+        } catch (\RuntimeException) {
+            $normalizedPerson['ordersState'] = $page > 0 ? 'partial' : 'unavailable';
         }
 
-        return $this->subscriptionOrderNormalizer->normalizeOrders($ordersPayload, $credential);
+        return $normalizedPerson;
     }
 }
