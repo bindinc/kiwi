@@ -587,7 +587,7 @@ export function uninstallGlobalListeners() {
     listenersInstalled = false;
 }
 
-export function resetCustomerWorkspace() {
+export function resetCustomerWorkspace({ preserveSearch = false } = {}) {
     const dependencies = resolveDependencies();
     callDependency(dependencies, 'setCurrentCustomer', [null]);
     callDependency(dependencies, 'setSelectedOffer', [null]);
@@ -596,30 +596,32 @@ export function resetCustomerWorkspace() {
     setElementDisplay('customerDetail', 'none');
     setElementDisplay('welcomeMessage', 'flex');
 
-    const searchFieldIds = [
-        'searchName',
-        'searchPostalCode',
-        'searchHouseNumber',
-        'searchCustomerNumber',
-        'searchPhone',
-        'searchEmail',
-        'searchIban',
-        'searchBirthDate'
-    ];
-    searchFieldIds.forEach(clearInputValue);
-    callDependency(dependencies, 'setAdditionalFiltersOpen', [false]);
-
     const documentRef = getDocumentRef();
-    if (documentRef && typeof documentRef.querySelectorAll === 'function') {
-        documentRef.querySelectorAll('input[name="searchMandants"]:checked').forEach((input) => {
-            input.checked = false;
-        });
-    }
+    if (!preserveSearch) {
+        const searchFieldIds = [
+            'searchName',
+            'searchPostalCode',
+            'searchHouseNumber',
+            'searchCustomerNumber',
+            'searchPhone',
+            'searchEmail',
+            'searchIban',
+            'searchBirthDate'
+        ];
+        searchFieldIds.forEach(clearInputValue);
+        callDependency(dependencies, 'setAdditionalFiltersOpen', [false]);
 
-    setElementDisplay('searchResultsView', 'none');
-    setElementDisplay('searchSummary', 'none');
-    clearElementContent('paginatedResults');
-    clearElementContent('pagination');
+        if (documentRef && typeof documentRef.querySelectorAll === 'function') {
+            documentRef.querySelectorAll('input[name="searchMandants"]:checked').forEach((input) => {
+                input.checked = false;
+            });
+        }
+
+        setElementDisplay('searchResultsView', 'none');
+        setElementDisplay('searchSummary', 'none');
+        clearElementContent('paginatedResults');
+        clearElementContent('pagination');
+    }
 
     callDependency(dependencies, 'resetAllSubscriptionDuplicateStates');
     resetLightboxDrafts(documentRef);
@@ -644,6 +646,7 @@ export function endSession() {
     }
 
     resetCustomerWorkspace();
+    getGlobalScope()?.clearSearchResults?.();
     setElementDisplay('endCallBtn', 'none');
 }
 

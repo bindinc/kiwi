@@ -1,7 +1,7 @@
 import { interfaceIcon } from '../interface-icons.js';
 import { getGlobalScope } from '../services.js';
 import { publications, renderHistory, overviewLabel } from '../customer-overview.js';
-import { selectedSearchResult } from './customer-search-slice.js';
+import { recordSearchResultDetail, selectedSearchResult } from './customer-search-slice.js';
 import { displayContactHistory } from './contact-history-slice.js';
 
 const CUSTOMER_DETAIL_SLICE_NAMESPACE = 'kiwiCustomerDetailSlice';
@@ -336,7 +336,9 @@ export async function selectCustomer(customerId, options = {}) {
     }
 
     if (selectionContext && typeof dependencies.confirmCustomerSelection === 'function') {
-        const confirmed = await dependencies.confirmCustomerSelection(selectionContext, customer || null);
+        const confirmed = await dependencies.confirmCustomerSelection(selectionContext, customer || null, {
+            preserveSearch: options.fromSearchResults
+        });
         if (!confirmed) {
             return;
         }
@@ -365,6 +367,9 @@ export async function selectCustomer(customerId, options = {}) {
         dependencies.resetContactHistoryViewState();
     }
 
+    if (options.fromSearchResults) {
+        recordSearchResultDetail(selectedCustomer);
+    }
     setElementDisplay('welcomeMessage', 'none');
     setElementDisplay('searchResultsView', 'none');
     setElementDisplay('customerDetail', 'block');
@@ -430,7 +435,7 @@ export function registerCustomerDetailSlice(actionRouter) {
             }
             const sourceCustomer = payload.credentialKey === undefined ? null : selectedSearchResult(payload.customerId, String(payload.credentialKey));
             if (payload.credentialKey && !sourceCustomer) return;
-            void Promise.resolve(selectCustomer(payload.customerId, { sourceCustomer })).catch((error) => {
+            void Promise.resolve(selectCustomer(payload.customerId, { sourceCustomer, fromSearchResults: Boolean(sourceCustomer) })).catch((error) => {
                 console.error('Kon klantselectie niet verwerken', error);
             });
         }

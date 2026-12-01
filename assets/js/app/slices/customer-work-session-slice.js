@@ -157,7 +157,7 @@ export function startCustomerSelection(customer) {
     return context;
 }
 
-export async function confirmCustomerSelection(context, customer) {
+export async function confirmCustomerSelection(context, customer, { preserveSearch = false } = {}) {
     if (!customerWorkSession.canConfirmCustomer(context, customer)) {
         abandonCustomerSelection(context);
         return false;
@@ -187,7 +187,7 @@ export async function confirmCustomerSelection(context, customer) {
         if (!customerWorkSession.isCurrent(context)) {
             return false;
         }
-        dependencies.resetCustomerBoundState();
+        dependencies.resetCustomerBoundState({ preserveSearch });
         setHidden('queuedCustomerChoice', true);
     }
 
