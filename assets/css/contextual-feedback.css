@@ -807,7 +807,27 @@ body.contextual-feedback-reviewing > :not(.contextual-feedback-modal):not([data-
 .settings-detail h3 { margin: 0; }
 .settings-detail small { font-weight: normal; color: var(--text-muted); }
 .settings-detail [data-admin-form] { padding-inline: 0; }
-.settings-detail [data-admin-form] button[type="submit"] { justify-self: start; }
+.settings-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    border-block-start: 1px solid var(--border-subtle);
+    padding-block-start: var(--space-3);
+}
+.settings-actions [role="status"] { margin-inline-end: auto; }
+.settings-actions button.settings-save[type="submit"] {
+    min-height: max(44px, var(--control-height));
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-md);
+}
+.settings-actions .settings-save:disabled {
+    color: var(--text-muted);
+    background: var(--surface-subdued);
+    border-color: var(--border-subtle);
+    cursor: default;
+}
 .settings-detail { min-width: 0; padding: var(--space-3); }
 .settings-detail [data-pane][hidden], .settings-back { display: none; }
 @container (max-width: 40rem) {

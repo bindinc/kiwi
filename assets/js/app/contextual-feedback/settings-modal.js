@@ -66,6 +66,10 @@ function label(key) {
     return `<span data-i18n="contextualFeedback.settings.${key}">${escapeHtml(feedbackText('settings.' + key))}</span>`;
 }
 
+function saveButton(disabled = false) {
+    return `<button class="btn btn-primary settings-save" type="submit"${disabled ? ' disabled' : ''}>${interfaceIcon('check')}${label('save')}</button>`;
+}
+
 function settingsShell(content, hasAdmin) {
     return `<div class="contextual-feedback-settings-panel">
         <header class="contextual-feedback-panel-header">
@@ -88,8 +92,10 @@ function settingsShell(content, hasAdmin) {
                                 <option>AbelT</option><option>AbelO</option>
                             </select>
                             <small>${label(scope + 'Hint')}</small></label>`).join('')}
-                        <button type="submit" disabled>${label('save')}</button>
-                        <p role="status" data-admin-status></p>
+                        <footer class="settings-actions">
+                            <p role="status" data-admin-status></p>
+                            ${saveButton(true)}
+                        </footer>
                         <button type="button" data-admin-retry hidden>${label('retry')}</button>
                     </form></div>` : ''}
             </div>
@@ -400,11 +406,11 @@ function feedbackForm(settings) {
                         </label>
                     </div>
                 </section>
-                <div class="contextual-feedback-actions">
-                    <button type="button" data-feedback-settings-close data-i18n="contextualFeedback.settings.cancel">${escapeHtml(feedbackText('settings.cancel'))}</button>
-                    <button type="submit" data-i18n="contextualFeedback.settings.save">${escapeHtml(feedbackText('settings.save'))}</button>
-                </div>
-                <p class="contextual-feedback-status" data-feedback-settings-status role="status"></p>
+                <footer class="settings-actions">
+                    <p class="contextual-feedback-status" data-feedback-settings-status role="status"></p>
+                    <button type="button" class="btn btn-secondary" data-feedback-settings-close data-i18n="contextualFeedback.settings.cancel">${escapeHtml(feedbackText('settings.cancel'))}</button>
+                    ${saveButton()}
+                </footer>
                 <p class="contextual-feedback-error" data-feedback-settings-error role="alert" data-feedback-sensitive="opaque-text"></p>
             </form>`;
 }
