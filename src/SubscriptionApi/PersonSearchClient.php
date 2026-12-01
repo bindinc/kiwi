@@ -91,7 +91,7 @@ final class PersonSearchClient
                     'start' => $entry['activeFrom'] ?? null, 'end' => $entry['activeTo'] ?? null,
                     'label' => $entry['orderItem']['product']['description'] ?? $entry['orderItem']['product']['name'] ?? null,
                     'type' => $entry['orderItem']['subscriptionType']['name'] ?? null,
-                    'paymentMethod' => $entry['billing']['paymentMethod']['name'] ?? null,
+                    ...SubscriptionOrderNormalizer::displayTerms($entry),
                     'priceGroup' => $entry['billing']['price']['name'] ?? null,
                 ];
             } else {

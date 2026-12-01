@@ -2073,6 +2073,18 @@ select option {
     object-position: top;
     border-radius: var(--radius-md);
 }
+.record-membership-logo {
+    aspect-ratio: 100 / 145;
+    object-position: center;
+    box-sizing: border-box;
+    padding: var(--space-2);
+    background: white; /* Both publisher marks contain black lettering. */
+    border: 1px solid var(--border-subtle);
+}
+.record-period { padding-block: var(--space-2); }
+.record-period + .record-period { border-top: 1px solid var(--border-subtle); }
+.record-period summary { cursor: pointer; font-size: var(--font-size-label); }
+.record-period-payment { display: block; padding-inline-start: var(--space-4); color: var(--text-muted); }
 .record-publication-body { flex: 1; min-width: 0; }
 .record-publication header, .record-actions {
     display: flex;
@@ -2092,7 +2104,7 @@ select option {
 @media (max-width: 40rem) {
     .record-publication { display: block; }
     .record-cover { float: inline-start; width: 3.25rem; margin: 0 var(--space-3) var(--space-2) 0; }
-    .record-terms { clear: both; }
+    .record-terms, .record-period { clear: both; }
 }
 .record-publication .status-future { color: var(--action); background: var(--surface); }
 .record-terms {

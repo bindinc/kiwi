@@ -60,12 +60,14 @@ final class PersonDetailServiceTest extends TestCase
                         'rId' => '9001',
                         'orderNumber' => 'SO-9001',
                         'orderStartDate' => '2024-01-01',
-                        'orderEndDate' => '2027-01-01',
-                        'activeFrom' => '2024-01-01',
-                        'activeTo' => '2027-01-01',
+                        'activeFrom' => '2999-01-01',
+                        'orderEndDate' => '2999-12-31',
                         'division' => ['rId' => '14'],
                         'billing' => ['payer' => ['rId' => 'different', 'personNumber' => '310030'], 'price' => ['name' => 'NL']],
+                        'linkedOrders' => ['sequel' => ['id' => 'ORD-002'], 'combinations' => [['id' => 'EXTRA']]],
                         'orderItem' => [
+                            'subscriptionType' => ['name' => 'UNLISTED', 'description' => 'Supplier type'],
+                            'commitment' => ['type' => ['name' => '1ED', 'description' => 'Order commitment']],
                             'product' => [
                                 'name' => 'ATL',
                                 'description' => 'AVROTROS Lidmaatschap',
@@ -92,6 +94,11 @@ final class PersonDetailServiceTest extends TestCase
         self::assertSame('11860448', $payload['personId']);
         self::assertCount(1, $payload['subscriptions']);
         $order = $payload['subscriptions'][0];
+        self::assertSame('UNLISTED', $order['subscriptionType']);
+        self::assertSame('Supplier type', $order['subscriptionTypeDescription']);
+        self::assertSame('1ED', $order['commitmentCode']);
+        self::assertSame('Order commitment', $order['commitmentDescription']);
+        self::assertSame('ORD-002', $order['sequelOrderId']);
         self::assertSame('ATL', $order['titleCode']);
         self::assertSame('AVROTROS Lidmaatschap', $order['fullTitle']);
         self::assertSame('membership', $order['kind']);
@@ -99,7 +106,9 @@ final class PersonDetailServiceTest extends TestCase
         self::assertSame('310030', $order['payer']);
         self::assertNull($order['outstandingAmount'] ?? null);
         self::assertSame('loaded', $payload['ordersState']);
-        self::assertSame('active', $payload['subscriptions'][0]['status']);
+        self::assertSame('2024-01-01', $order['startDate']);
+        self::assertSame('2999-01-01', $order['periodStartDate']);
+        self::assertSame('future', $order['status']);
         self::assertSame(
             'https://example.invalid/subscription/public/orders?page=0&pagesize=500&customerPersonId=11860448',
             $requests[2]['url'],

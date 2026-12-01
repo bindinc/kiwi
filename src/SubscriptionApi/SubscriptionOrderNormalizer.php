@@ -98,19 +98,41 @@ final class SubscriptionOrderNormalizer
         }
 
         return $subscription + [
+            'periodStartDate' => $effectiveFrom,
             'titleCode' => $titleCode,
             'fullTitle' => $title,
             'kind' => $titleCode ? (\App\Service\SubscriptionStartDates::isMembership($titleCode) ? 'membership' : 'guide') : null,
-            'subscriptionType' => $item['subscriptionType']['name'] ?? null,
+            ...self::displayTerms($order),
             'priceGroup' => $billing['price']['name'] ?? null,
             'terminationReason' => $order['termination']['type']['name'] ?? null,
             'terminationDate' => $this->normalizeDateString($order['termination']['terminationDate'] ?? null),
-            'paymentMethod' => $billing['paymentMethod']['name'] ?? null,
-            'invoiceFrequency' => $billing['invoiceMethod']['name'] ?? null,
             'payer' => $isOwnAccount ? 'self' : $payerNumber,
             'conversionType' => $item['conversion']['conversionType']['name'] ?? null,
             'conversionDate' => $this->normalizeDateString($item['conversion']['conversionDate'] ?? null),
+            'sequelOrderId' => $this->normalizeNullableString($order['linkedOrders']['sequel']['id'] ?? null),
             'historyOrderId' => $this->normalizeNullableString($order['rId'] ?? null),
+        ];
+    }
+
+    /** Display fields shared by the current order and its historical revisions. */
+    public static function displayTerms(array $order): array
+    {
+        $item = $order['orderItem'] ?? [];
+        $billing = $order['billing'] ?? [];
+        $commitment = $item['commitment']['type'] ?? [];
+        $calculation = $order['termination']['calculationType'] ?? [];
+
+        return [
+            'subscriptionType' => $item['subscriptionType']['name'] ?? null,
+            'subscriptionTypeDescription' => $item['subscriptionType']['description'] ?? null,
+            'paymentMethod' => $billing['paymentMethod']['name'] ?? null,
+            'paymentMethodDescription' => $billing['paymentMethod']['description'] ?? null,
+            'invoiceFrequency' => $billing['invoiceMethod']['name'] ?? null,
+            'invoiceFrequencyDescription' => $billing['invoiceMethod']['description'] ?? null,
+            'commitmentCode' => $commitment['name'] ?? null,
+            'commitmentDescription' => $commitment['description'] ?? null,
+            'terminationCalculation' => $calculation['name'] ?? null,
+            'terminationCalculationDescription' => $calculation['description'] ?? null,
         ];
     }
 

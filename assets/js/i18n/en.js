@@ -64,6 +64,17 @@ const en = {
         "noRolesFound": "No roles found in the token."
     },
     "overview": {
+        "defaultCommitment": "Default subscription commitment",
+        "orderCommitment": "Order commitment",
+        "defaultStop": "Default automatic stop",
+        "terminationCalculation": "Termination date calculation",
+        "endOfTrial": "End of trial period",
+        "issue": "issue",
+        "issues": "issues",
+        "month": "month",
+        "months": "months",
+        "firstPeriod": "Initial period",
+        "followupPeriod": "Follow-up period",
         "bank": "Bank account",
         "publications": "Subscriptions and memberships",
         "history": "Changes and history",
