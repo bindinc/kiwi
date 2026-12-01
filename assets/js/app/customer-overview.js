@@ -369,13 +369,18 @@ function mountTimeline(parent, periods, activeOrder, sources, loader, today, { c
         showNextPage({ size, moveFocus: insideList });
     }
 
+    function setStatus(key) {
+        const text = key ? overviewLabel(key) : '';
+        if (message.textContent !== text) message.textContent = text;
+    }
+
     function update() {
         if (!consolidated && !parent.open) return;
         const loading = sources.some((source) => source.pending);
         if (loading && previewed) {
             settled = false;
             retry.hidden = more.hidden = true;
-            message.textContent = overviewLabel('historyProvisional');
+            setStatus('historyProvisional');
             return;
         }
         const sourceState = sources.map(({ nextPage, failed }) => `${nextPage}:${Boolean(failed)}`).join(',');
@@ -386,11 +391,11 @@ function mountTimeline(parent, periods, activeOrder, sources, loader, today, { c
         if (settled) lastSettledState = sourceState;
         previewed ||= sources.some((source) => source.entries.length > 0);
         if (loading) {
-            message.textContent = overviewLabel(previewed ? 'historyProvisional' : 'loading');
+            setStatus(previewed ? 'historyProvisional' : 'loading');
         } else if (failed || missing || periods.some((period) => !period.historyOrderId)) {
-            message.textContent = overviewLabel(history.events.length ? 'historyPartial' : 'unavailableHistory');
+            setStatus(history.events.length ? 'historyPartial' : 'unavailableHistory');
         } else {
-            message.textContent = history.events.length ? '' : overviewLabel('noneRecorded');
+            setStatus(history.events.length ? null : 'noneRecorded');
         }
         retry.hidden = loading || !failed;
         replaceEvents(history);
