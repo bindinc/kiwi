@@ -14,6 +14,8 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
+- Combine subscription revisions, validity periods, complaints, interruptions and their memos in one dated timeline per subscription, showing up to 50 events before offering older history. [sc-208112]
+
 - Organize settings by category and allow administrators to select Abel environments independently for catalog and personal API calls, with the personal REST environment displayed next to the version. [sc-208334]
 
 - Present linked subscription periods under one publication with their Abel billing and commitment descriptions, and align membership artwork with guide covers. [sc-208112]
