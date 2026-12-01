@@ -1,7 +1,7 @@
 import { interfaceIcon } from '../interface-icons.js';
 import { getGlobalScope } from '../services.js';
 import { publications, renderHistory, overviewLabel } from '../customer-overview.js';
-import { selectedSearchResult } from './customer-search-slice.js';
+import { getSearchGeneration, recordSearchResultDetail, selectedSearchResult } from './customer-search-slice.js';
 import { displayContactHistory } from './contact-history-slice.js';
 
 const CUSTOMER_DETAIL_SLICE_NAMESPACE = 'kiwiCustomerDetailSlice';
@@ -297,6 +297,8 @@ export async function selectCustomer(customerId, options = {}) {
         if (options.requireFresh) throw new Error('Customer reload is blocked');
         return;
     }
+    const searchGeneration = options.fromSearchResults ? getSearchGeneration() : null;
+    const searchWasReplaced = () => searchGeneration !== null && searchGeneration !== getSearchGeneration();
     let customer = cachedCustomer;
     const apiClient = resolveApiClient();
     if (options.requireFresh && (!apiClient || !dependencies.personsApiUrl)) {
@@ -329,14 +331,26 @@ export async function selectCustomer(customerId, options = {}) {
                 return;
             }
 
+            if (searchWasReplaced()) {
+                dependencies.abandonCustomerSelection?.(selectionContext);
+                return;
+            }
+
             dependencies.showToast?.(translateLabel(dependencies, 'customer.detailLoadFailed', 'Kon klantdetail niet laden'), 'error', { recordContactHistory: false });
             if (selectionContext) dependencies.abandonCustomerSelection?.(selectionContext);
             return;
         }
     }
 
+    if (searchWasReplaced()) {
+        dependencies.abandonCustomerSelection?.(selectionContext);
+        return;
+    }
+
     if (selectionContext && typeof dependencies.confirmCustomerSelection === 'function') {
-        const confirmed = await dependencies.confirmCustomerSelection(selectionContext, customer || null);
+        const confirmed = await dependencies.confirmCustomerSelection(selectionContext, customer || null, {
+            preserveSearch: options.fromSearchResults
+        });
         if (!confirmed) {
             return;
         }
@@ -365,9 +379,16 @@ export async function selectCustomer(customerId, options = {}) {
         dependencies.resetContactHistoryViewState();
     }
 
-    setElementDisplay('welcomeMessage', 'none');
-    setElementDisplay('searchResultsView', 'none');
-    setElementDisplay('customerDetail', 'block');
+    // If the previous session was already audited, finish the switch without covering the newer search.
+    const showDetail = !searchWasReplaced();
+    if (showDetail) {
+        if (options.fromSearchResults) {
+            recordSearchResultDetail(selectedCustomer);
+        }
+        setElementDisplay('welcomeMessage', 'none');
+        setElementDisplay('searchResultsView', 'none');
+        setElementDisplay('customerDetail', 'block');
+    }
 
     const savedChanges = document.getElementById('customerSessionChanges');
     if (savedChanges) { savedChanges.hidden = true; savedChanges.open = false; }
@@ -398,7 +419,7 @@ export async function selectCustomer(customerId, options = {}) {
     }
 
     const globalScope = getGlobalScope();
-    if (globalScope && typeof globalScope.scrollTo === 'function') {
+    if (showDetail && globalScope && typeof globalScope.scrollTo === 'function') {
         globalScope.scrollTo({ top: 0, behavior: 'smooth' });
     }
 }
@@ -430,7 +451,7 @@ export function registerCustomerDetailSlice(actionRouter) {
             }
             const sourceCustomer = payload.credentialKey === undefined ? null : selectedSearchResult(payload.customerId, String(payload.credentialKey));
             if (payload.credentialKey && !sourceCustomer) return;
-            void Promise.resolve(selectCustomer(payload.customerId, { sourceCustomer })).catch((error) => {
+            void Promise.resolve(selectCustomer(payload.customerId, { sourceCustomer, fromSearchResults: Boolean(sourceCustomer) })).catch((error) => {
                 console.error('Kon klantselectie niet verwerken', error);
             });
         }

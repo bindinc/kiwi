@@ -42,6 +42,9 @@ const CUSTOMER_SEARCH_MANDANT_OPTIONS = [
 ];
 
 let compatibilityExportsInstalled = false;
+const searchHistoryDocument = globalThis.performance.timeOrigin;
+let detailHistoryEntry = 0;
+let historyCustomer = null;
 
 function joinBasePath(basePath, relativePath) {
     const normalizedBasePath = String(basePath || '').replace(/\/+$/, '');
@@ -442,6 +445,7 @@ export function toggleAdditionalFilters() {
 }
 
 function setSearchResults(results, queryDisplayFilters = readSearchDisplayFilters()) {
+    historyCustomer = null;
     searchState.queryDisplayFilters = queryDisplayFilters;
     searchState.results = Array.isArray(results) ? results : [];
     searchState.currentPage = 1;
@@ -974,26 +978,78 @@ export function goToPage(page) {
     displayPaginatedResults();
 }
 
+export function getSearchGeneration() {
+    return searchState.generation;
+}
+
+export function recordSearchResultDetail(customer) {
+    const history = getGlobalScope()?.history;
+    if (!history || !searchState.results.length) {
+        return;
+    }
+
+    const currentEntry = history.state?.kiwiCustomerSearch;
+    const generation = searchState.generation;
+    detailHistoryEntry += 1;
+    historyCustomer = customer;
+    const detail = { document: searchHistoryDocument, generation, detail: detailHistoryEntry };
+    // A search started from a detail can reuse its existing results/detail pair.
+    if (currentEntry?.document === searchHistoryDocument && currentEntry.detail) {
+        history.replaceState({ ...history.state, kiwiCustomerSearch: detail }, '');
+        return;
+    }
+
+    history.replaceState({ ...history.state, kiwiCustomerSearch: { document: searchHistoryDocument } }, '');
+    history.pushState({ ...history.state, kiwiCustomerSearch: detail }, '');
+}
+
+function showPreservedResults() {
+    if (!searchState.results.length) {
+        return;
+    }
+
+    if (!searchResultsAreVisible()) {
+        displayPaginatedResults();
+        document.getElementById('resultsTitle')?.focus({ preventScroll: true });
+    }
+    document.getElementById('searchResultsView')?.scrollIntoView?.({ block: 'start' });
+}
+
+function restoreSearchHistory(event) {
+    const entry = event.state?.kiwiCustomerSearch;
+    if (entry?.document !== searchHistoryDocument || !searchState.results.length) {
+        return;
+    }
+
+    if (entry.generation !== searchState.generation || entry.detail !== detailHistoryEntry
+        || historyCustomer !== readLegacyCurrentCustomer()) {
+        showPreservedResults();
+        return;
+    }
+
+    setElementDisplay(document.getElementById('searchResultsView'), 'none');
+    setElementDisplay(document.getElementById('customerDetail'), 'block');
+    document.getElementById('customerName')?.focus({ preventScroll: true });
+}
+
 export function scrollToResults() {
     if (typeof document === 'undefined') {
         return;
     }
 
-    const customerDetail = document.getElementById('customerDetail');
-    const welcomeMessage = document.getElementById('welcomeMessage');
-    const searchResultsView = document.getElementById('searchResultsView');
-
-    if (!customerDetail || !welcomeMessage || !searchResultsView) {
+    const history = getGlobalScope()?.history;
+    const entry = history?.state?.kiwiCustomerSearch;
+    if (entry?.document === searchHistoryDocument && entry.detail && !searchResultsAreVisible()) {
+        history.back();
         return;
     }
 
-    setElementDisplay(customerDetail, 'none');
-    setElementDisplay(welcomeMessage, 'none');
-    setElementDisplay(searchResultsView, 'block');
+    showPreservedResults();
+}
 
-    if (typeof searchResultsView.scrollIntoView === 'function') {
-        searchResultsView.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+function searchResultsAreVisible() {
+    return typeof document !== 'undefined'
+        && document.getElementById('searchResultsView')?.style.display === 'block';
 }
 
 function clearSearchInputValue(inputId) {
@@ -1013,6 +1069,7 @@ function resetSearchState() {
     if (searchState.requestController && typeof searchState.requestController.abort === 'function') {
         searchState.requestController.abort();
     }
+    historyCustomer = null;
     searchState.results = [];
     searchState.queryDisplayFilters = null;
     searchState.currentPage = 1;
@@ -1093,6 +1150,7 @@ export function closeCustomerDetail() {
     }
 
     writeLegacyCurrentCustomer(null);
+    resetSearchState();
 
     const customerDetail = document.getElementById('customerDetail');
     const searchResultsView = document.getElementById('searchResultsView');
@@ -1220,7 +1278,7 @@ async function loadSubscriptionSummaryBatch(customers, generation, renderAfterLo
         console.error('Kon abonnementstatussen niet laden via API', error);
     }
 
-    if (renderAfterLoad && generation === searchState.generation) {
+    if (renderAfterLoad && generation === searchState.generation && searchResultsAreVisible()) {
         displayPaginatedResults();
     }
 }
@@ -1327,7 +1385,9 @@ export async function sortResults(sortBy) {
     }
 
     sortResultsData();
-    displayPaginatedResults();
+    if (searchResultsAreVisible()) {
+        displayPaginatedResults();
+    }
 }
 
 export function displaySearchResults(results) {
@@ -1359,6 +1419,7 @@ function installLegacyCompatibilityExports() {
     globalScope.sortResults = sortResults;
     globalScope.displaySearchResults = displaySearchResults;
 
+    globalScope.addEventListener?.('popstate', restoreSearchHistory);
     compatibilityExportsInstalled = true;
 }
 

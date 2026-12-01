@@ -456,8 +456,8 @@ function getCustomerDetailSliceDependencies() {
         startCustomerSelection(customer) {
             return invokeSliceMethod(CUSTOMER_WORK_SESSION_SLICE_NAMESPACE, 'startCustomerSelection', [customer]);
         },
-        confirmCustomerSelection(context, customer) {
-            return invokeSliceMethod(CUSTOMER_WORK_SESSION_SLICE_NAMESPACE, 'confirmCustomerSelection', [context, customer]);
+        confirmCustomerSelection(context, customer, options) {
+            return invokeSliceMethod(CUSTOMER_WORK_SESSION_SLICE_NAMESPACE, 'confirmCustomerSelection', [context, customer, options]);
         },
         abandonCustomerSelection(context) {
             return invokeSliceMethod(CUSTOMER_WORK_SESSION_SLICE_NAMESPACE, 'abandonCustomerSelection', [context]);
@@ -489,12 +489,12 @@ function getCustomerWorkSessionSliceDependencies() {
         getApiClient: () => (globalScope?.kiwiApi || null),
         translate: globalScope?.translate || ((key, _params, fallback) => fallback || key),
         showToast,
-        resetCustomerBoundState() {
+        resetCustomerBoundState({ preserveSearch = false } = {}) {
             state.customers = [];
             setCurrentCustomer(null);
             state.selectedOffer = null;
 
-            if (globalScope && typeof globalScope.clearSearchResults === 'function') {
+            if (!preserveSearch && globalScope && typeof globalScope.clearSearchResults === 'function') {
                 globalScope.clearSearchResults();
             }
             if (globalScope && typeof globalScope.resetSubscriptionRoleState === 'function') {
@@ -502,7 +502,7 @@ function getCustomerWorkSessionSliceDependencies() {
             }
 
             resetWerfsleutelPicker();
-            invokeSliceMethod(APP_SHELL_SLICE_NAMESPACE, 'resetCustomerWorkspace');
+            invokeSliceMethod(APP_SHELL_SLICE_NAMESPACE, 'resetCustomerWorkspace', [{ preserveSearch }]);
             updateCustomerActionButtons();
         }
     };
