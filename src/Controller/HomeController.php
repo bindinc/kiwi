@@ -80,7 +80,7 @@ final class HomeController extends AbstractController
             'logout_url' => $logoutUrl,
             'contextual_feedback_available' => $this->developmentFeedbackSettings->isAllowedForRoles($roles),
             'contextual_feedback_enabled' => $this->developmentFeedbackSettings->isEnabled(),
-            'abel_environments' => $routing->environments(),
+            'abel_personal_environment' => $routing->environments()['personal'],
             'abel_settings_enabled' => in_array('bink8s.app.kiwi.admin', $roles, true),
             'contextual_feedback_settings_enabled' => $this->developmentFeedbackSettings->canManageSettings($roles),
         ]);

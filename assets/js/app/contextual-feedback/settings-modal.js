@@ -7,11 +7,7 @@ const settingsByDocument = new WeakMap();
 
 function showEnvironments(header, environments) {
     if (!header || !environments) return;
-    const shared = environments.personal === environments.global;
-    header.querySelector('[data-personal-label]').hidden = shared;
-    header.querySelector('[data-personal-value]').textContent = environments.personal ?? '—';
-    header.querySelector('[data-global-group]').hidden = shared;
-    header.querySelector('[data-global-value]').textContent = environments.global ?? '—';
+    header.textContent = environments.personal ?? '—';
 }
 
 export function initContextualFeedbackSettings({ documentRef = document } = {}) {

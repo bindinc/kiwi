@@ -983,8 +983,6 @@ const nl = {
             "back": "Terug naar categorieën",
             "personal": "Persoonlijke API-aanroepen",
             "global": "Globale API-aanroepen",
-            "personalShort": "Persoonlijk",
-            "globalShort": "Globaal",
             "noWebabo": "AbelO heeft geen WebAbo-catalogus. Werfsleutels, verkoopkanalen en startdatums zijn bij deze keuze niet beschikbaar.",
             "personalHint": "Klantgegevens opzoeken en mutaties namens een medewerker.",
             "globalHint": "Gedeelde catalogus, waaronder werfsleutels, verkoopkanalen en startdatums.",

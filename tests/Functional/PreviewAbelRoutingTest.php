@@ -183,7 +183,7 @@ final class PreviewAbelRoutingTest extends WebTestCase
                 self::assertSame($choices + ['effective' => $choices], json_decode($admin->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR));
                 self::assertSame($personal, $persons->search([])['environment']);
                 $admin->request('GET', '/api/v1/abel-environments');
-                self::assertSame($choices, json_decode($admin->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR));
+                self::assertSame(['personal' => $personal], json_decode($admin->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR));
                 $admin->request('GET', '/api/v1/webabo/offers?query=ROUTE');
                 if ($global === 'AbelO') {
                     self::assertResponseStatusCodeSame(503);

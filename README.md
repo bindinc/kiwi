@@ -175,7 +175,7 @@ WebAbo for the catalog. AbelO selects `hup_preview` and AbelT selects
 AbelO has no WebAbo. Selecting it for global calls clears the track’s offer
 cache and makes catalog operations unavailable. Switching back to AbelT
 refreshes the catalog before committing the change. A failed refresh rolls
-back the switch. The header displays the effective setups for both scopes.
+back the switch. The header displays only the effective personal REST environment.
 For a deployment default, Kiwi reads the Abel realm from the configured token
 URL. Set `hup.environment` to AbelO, AbelT, AbelK or AbelP when using a
 custom realm name. Deferred changes include the

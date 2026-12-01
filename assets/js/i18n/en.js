@@ -983,8 +983,6 @@ const en = {
             "back": "Back to categories",
             "personal": "Personal API calls",
             "global": "Global API calls",
-            "personalShort": "Personal",
-            "globalShort": "Global",
             "noWebabo": "AbelO has no WebAbo catalog. Sales codes, sales channels and start dates are unavailable for this selection.",
             "personalHint": "Customer lookups and changes made on behalf of an employee.",
             "globalHint": "Shared catalog, including sales codes, channels and start dates.",

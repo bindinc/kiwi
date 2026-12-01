@@ -100,11 +100,10 @@ final class HomeControllerTest extends WebTestCase
         try {
             $viewer = $this->createAuthenticatedClient(['bink8s.app.kiwi.view']);
             $page = $viewer->request('GET', '/');
-            self::assertSame($environment, $page->filter('.header-identity [data-personal-value]')->text());
-            self::assertCount(1, $page->filter('#abelEnvironment [data-global-group][hidden]'));
+            self::assertSame($environment, $page->filter('.header-version #abelEnvironment')->text());
             $viewer->request('GET', '/api/v1/abel-environments');
             self::assertResponseIsSuccessful();
-            self::assertSame(['personal' => $environment, 'global' => $environment], json_decode($viewer->getResponse()->getContent(), true));
+            self::assertSame(['personal' => $environment], json_decode($viewer->getResponse()->getContent(), true));
         } finally {
             unlink($path);
             putenv(false === $previous ? 'KIWI_CLIENT_SECRETS_PATH' : 'KIWI_CLIENT_SECRETS_PATH='.$previous);

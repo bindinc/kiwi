@@ -57,6 +57,6 @@ final class AbelRoutingController extends AbstractApiController
     {
         $this->requireApiAccess($request);
 
-        return $this->json($routing->environments(), headers: ['Cache-Control' => 'no-store']);
+        return $this->json(['personal' => $routing->environments()['personal']], headers: ['Cache-Control' => 'no-store']);
     }
 }
