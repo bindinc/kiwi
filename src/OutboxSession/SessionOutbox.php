@@ -7,13 +7,14 @@ namespace App\OutboxSession;
 use App\Http\ApiProblemException;
 use App\Security\AuthorizationContext;
 use App\Security\BusinessAccess;
+use App\Webabo\AbelRoutingSettings;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\HttpFoundation\Request;
 
 /** Shared database state, never PHP-session or pod-local delivery state. */
 final class SessionOutbox
 {
-    public function __construct(private readonly Connection $db, private readonly BusinessAccess $access) {}
+    public function __construct(private readonly Connection $db, private readonly BusinessAccess $access, private readonly ?AbelRoutingSettings $routing = null) {}
 
     public static function managesAll(AuthorizationContext $actor): bool
     {
@@ -98,6 +99,12 @@ final class SessionOutbox
                 if (!is_array($arguments[$fieldIndex] ?? null) || [] === $arguments[$fieldIndex]) $this->problem(422, 'outbox_no_changes');
             }
             $changes = $row ? self::decode($row['changes']) : [];
+            $section = $this->routing?->personalSection() ?? 'hup';
+            foreach ($changes as $change) {
+                if (isset($change['abelSection']) && $change['abelSection'] !== $section) {
+                    $this->problem(409, 'outbox_abel_environment_mismatch', 'Deze outboxsessie hoort bij een andere Abel-omgeving.');
+                }
+            }
             $base = $row ? self::decode($row['base_customers']) : $baseCustomers;
             if ($row && !$this->canRead($row, $actor)) {
                 foreach ($changes as $previous) {
@@ -113,6 +120,7 @@ final class SessionOutbox
             }
             $replacement = ['id' => $changeId, 'operation' => $operation, 'arguments' => $arguments,
                 'actor' => $actor->actor, 'tenant' => $actor->tenant, 'roles' => $actor->roles,
+                'abelSection' => $section,
                 'recordedAt' => gmdate(DATE_ATOM),
                 'authorizedUntil' => $actor->expiresAt];
             $replaced = false;

@@ -79,7 +79,7 @@ function testFeedbackDialogAndSettingsRenderInBothLocales() {
         assert.match(dutchDialog, /reguliere Teams-workflow/);
         assert.match(dutchDialog, /Pseudogegevens gebruiken/);
         assert.doesNotMatch(dutchDialog, /Handmatig onleesbaar maken beschikbaar/);
-        assert.match(dutchSettings, /Feedbackinstellingen/);
+        assert.match(dutchSettings, /Instellingen/);
         assert.match(dutchSettings, /Microsoft Teams-koppeling/);
 
         setLocale('en');
@@ -92,7 +92,7 @@ function testFeedbackDialogAndSettingsRenderInBothLocales() {
         assert.match(englishDialog, /standard Teams workflow/);
         assert.match(englishDialog, /Use pseudo data/);
         assert.doesNotMatch(englishDialog, /Manual redaction available/);
-        assert.match(englishSettings, /Feedback settings/);
+        assert.match(englishSettings, /Settings/);
         assert.match(englishSettings, /Microsoft Teams connector/);
     } finally {
         setLocale(previousLocale);

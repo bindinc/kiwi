@@ -135,6 +135,31 @@ final class PreviewAbelRoutingTest extends KernelTestCase
         $connection->delete('webabo_offers_cache', ['sales_code' => 'PREVIEW-ISOLATION-FIXTURE']);
     }
 
+    public function testConfiguredRoutesCanReverseThePreviewDefaults(): void
+    {
+        $config = json_decode(file_get_contents($this->configPath), true, flags: JSON_THROW_ON_ERROR);
+        $config['hup_preview']['webabo_base_url'] = 'https://webabo-dev.example.test/webabo';
+        $config['hup_preview_offers']['ppa_base_url'] = 'https://ppa-test.example.test/subscription';
+        file_put_contents($this->configPath, json_encode($config, JSON_THROW_ON_ERROR));
+        $container = $this->bootPreview([
+            ['POST', 'https://dev-auth.example.test/token', '{"access_token":"o"}'],
+            ['GET', 'https://webabo-dev.example.test/webabo/offers', '[]', 'o'],
+            ['POST', 'https://test-auth.example.test/token', '{"access_token":"t"}'],
+            ['GET', 'https://ppa-test.example.test/subscription/public/personsearch', '{"content":[]}', 't'],
+        ]);
+        $db = $container->get(EntityManagerInterface::class)->getConnection();
+        $db->beginTransaction();
+        try {
+            $routing = $container->get(\App\Webabo\AbelRoutingSettings::class);
+            $routing->save(['global' => 'AbelO', 'personal' => 'AbelT'], static function (): void {});
+            self::assertSame(['personal' => 'AbelT', 'global' => 'AbelO'], $routing->read());
+            $container->get(WebaboOfferClient::class)->fetchOffers();
+            $container->get(PersonSearchClient::class)->search([]);
+        } finally {
+            $db->rollBack();
+        }
+    }
+
     private function bootPreview(array $expected): \Psr\Container\ContainerInterface
     {
         putenv('KIWI_HUP_PREVIEW=1');

@@ -62,6 +62,7 @@ final class ApiRoutePolicy
         'api_customers_state_write' => 'kiwi.local.write',
         'api_debug_reset_state' => 'kiwi.local.write',
         'api_development_feedback_screenshot' => 'signed-screenshot',
+        'api_abel_routing_settings' => 'kiwi.session',
         'api_development_feedback_settings_read' => 'kiwi.session',
         'api_development_feedback_settings_update' => 'kiwi.session',
         'api_development_feedback_submit' => 'kiwi.session',

@@ -16,6 +16,7 @@ final class HupApiConfigProvider
         #[Autowire('%env(bool:KIWI_HUP_PREVIEW)%')]
         private readonly bool $preview = false,
         private readonly string $previewSection = 'hup_preview',
+        private readonly ?AbelRoutingSettings $routing = null,
     ) {
     }
 
@@ -26,15 +27,17 @@ final class HupApiConfigProvider
         }
 
         $sectionName = $this->preview ? $this->previewSection : 'hup';
+        $catalog = 'hup_preview_offers' === $this->previewSection;
+        $sectionName = $this->routing?->section($catalog ? 'global' : 'personal', $sectionName) ?? $sectionName;
         $section = $this->clientSecretsLoader->getSection($sectionName);
-        if ([] === $section && $this->preview) {
+        if ([] === $section && 'hup' !== $sectionName) {
             throw new \RuntimeException(sprintf('Preview configuration section "%s" is missing.', $sectionName));
         }
 
         $ppaBaseUrl = $this->normalizeOptionalString($section['ppa_base_url'] ?? null);
         $tokenUrl = trim((string) ($section['hup_oidc_token'] ?? ''));
         $webaboBaseUrl = trim((string) ($section['webabo_base_url'] ?? ''));
-        $usesPpa = 'hup_preview' === $sectionName;
+        $usesPpa = !$catalog && 'hup' !== $sectionName;
 
         if ('' === $tokenUrl) {
             throw new \RuntimeException('HUP token URL ontbreekt in de client secrets configuratie.');
@@ -44,7 +47,7 @@ final class HupApiConfigProvider
             throw new \RuntimeException('Webabo base URL ontbreekt in de client secrets configuratie.');
         }
 
-        if ($this->preview) {
+        if ('hup' !== $sectionName) {
             $this->requireHttpsUrl($sectionName, 'hup_oidc_token', $tokenUrl);
             if ($usesPpa) {
                 $this->requireHttpsUrl($sectionName, 'ppa_base_url', $ppaBaseUrl);
@@ -69,7 +72,7 @@ final class HupApiConfigProvider
             clientId: $this->normalizeOptionalString($section['client_id'] ?? null),
             clientSecret: $this->normalizeOptionalString($section['client_secret'] ?? null),
             scope: $this->normalizeOptionalString($section['scope'] ?? null),
-            preview: $this->preview,
+            preview: 'hup' !== $sectionName,
         );
 
         return $this->config;

@@ -166,6 +166,15 @@ as `hup`:
   until their planned move to the AbelO PPA Subscription API in January 2027.
   Keep credential keys and mandant mappings consistent between the sections.
 
+Administrators can change each track’s routing in **Settings → Admin**.
+Personal calls use PPA for customer data and mutations. Global calls use
+WebAbo for the catalog. AbelO selects `hup_preview` and AbelT selects
+`hup_preview_offers`. To use a profile for both scopes, configure both
+API base URLs and the corresponding permissions in that profile. Switching
+the global route refreshes the catalog before the new settings take effect.
+A failed refresh rolls back both changes. Deferred changes include the
+selected personal profile in their outbox contract.
+
 Run `app:webabo:sync-offers --preview` on the Preview deployment. Preview reads
 and synchronizes `webabo_offers_preview_cache` and records the upstream host
 in each cached offer's raw payload. Keep the unqualified sync command on the
