@@ -73,3 +73,12 @@ jobs:
         run: |
           docker run --rm --entrypoint php kiwi:ci -r 'exit(version_compare(PHP_VERSION, "8.5.12", ">=") ? 0 : 1);'
           docker run --rm --entrypoint php kiwi:ci -r 'exit(getenv("APP_VERSION") === "v0.0.0-ci" ? 0 : 1);'
+
+      - name: Verify offer cache isolation in the production image
+        run: |
+          docker run --rm -e KIWI_HUP_PREVIEW=0 --entrypoint php kiwi:ci \
+            bin/console doctrine:mapping:describe 'App\Entity\WebaboOffer' --format=json \
+            | jq -e '.table.name == "webabo_offers_cache"'
+          docker run --rm -e KIWI_HUP_PREVIEW=1 --entrypoint php kiwi:ci \
+            bin/console doctrine:mapping:describe 'App\Entity\WebaboOffer' --format=json \
+            | jq -e '.table.name == "webabo_offers_preview_cache"'

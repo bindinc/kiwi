@@ -13,7 +13,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 #[AsDoctrineListener(event: Events::loadClassMetadata)]
 final readonly class PreviewOfferCacheMapping
 {
-    private const TABLE = 'webabo_offers_preview_cache';
+    public const TABLE = 'webabo_offers_preview_cache';
 
     public function __construct(
         #[Autowire('%env(bool:KIWI_HUP_PREVIEW)%')]

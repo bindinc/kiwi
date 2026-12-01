@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final class WebaboOfferCacheSchemaManager
 {
@@ -18,6 +19,8 @@ final class WebaboOfferCacheSchemaManager
     public function __construct(
         private readonly Connection $connection,
         private readonly EntityManagerInterface $entityManager,
+        #[Autowire('%env(bool:KIWI_HUP_PREVIEW)%')]
+        private readonly bool $preview = false,
     ) {
     }
 
@@ -63,7 +66,13 @@ final class WebaboOfferCacheSchemaManager
 
     private function cacheTable(): string
     {
-        return $this->entityManager->getClassMetadata(WebaboOffer::class)->getTableName();
+        $table = $this->entityManager->getClassMetadata(WebaboOffer::class)->getTableName();
+        $expected = $this->preview ? PreviewOfferCacheMapping::TABLE : self::CACHE_TABLE;
+        if ($table !== $expected) {
+            throw new \RuntimeException('The offer cache mapping does not match the deployment track.');
+        }
+
+        return $table;
     }
 
     private function renameLegacyCacheTableIfNeeded(): void

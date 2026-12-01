@@ -8,6 +8,10 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Fixed
+
+- Resolve the offer cache mapping at runtime so the production image keeps the Preview and active catalogs separate. [sc-208334]
+
 ### Changed
 
 - Organize settings by category and allow administrators to select Abel environments independently for catalog and personal API calls, with the personal REST environment displayed next to the version. [sc-208334]
