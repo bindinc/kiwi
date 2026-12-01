@@ -14,6 +14,7 @@ final class WebaboOfferSynchronizer
         private readonly WebaboOfferClient $offerClient,
         private readonly WebaboOfferRepository $repository,
         private readonly EntityManagerInterface $entityManager,
+        private readonly AbelRoutingSettings $routing,
     ) {
     }
 
@@ -22,6 +23,13 @@ final class WebaboOfferSynchronizer
      */
     public function sync(): array
     {
+        if (!$this->routing->hasWebaboCatalog()) {
+            // AbelO has no WebAbo. Never serve offers from the previous environment.
+            $removed = $this->entityManager->createQuery('DELETE FROM '.WebaboOffer::class.' offer')->execute();
+
+            return ['fetched' => 0, 'inserted' => 0, 'updated' => 0, 'removed' => $removed];
+        }
+
         $offers = $this->offerClient->fetchOffers();
         $normalizedOffers = $this->normalizeOfferList($offers);
         if ([] === $normalizedOffers) {

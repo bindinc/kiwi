@@ -47,6 +47,16 @@ final class AbelRoutingController extends AbstractApiController
             });
         }
 
-        return $this->json($routing->read());
+        $settings = $routing->read();
+
+        return $this->json($settings + ['effective' => $routing->environments($settings)], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[Route('/api/v1/abel-environments', name: 'api_abel_environments', methods: ['GET'])]
+    public function environments(Request $request, AbelRoutingSettings $routing): JsonResponse
+    {
+        $this->requireApiAccess($request);
+
+        return $this->json($routing->environments(), headers: ['Cache-Control' => 'no-store']);
     }
 }

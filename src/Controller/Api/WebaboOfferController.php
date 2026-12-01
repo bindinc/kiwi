@@ -9,6 +9,7 @@ use App\Http\JsonRequestDecoder;
 use App\Oidc\OidcConfiguration;
 use App\Oidc\OidcRoleAccess;
 use App\Oidc\RequestOidcContext;
+use App\Webabo\AbelRoutingSettings;
 use App\Service\SubscriptionStartDates;
 use App\Service\WebaboOfferCatalogService;
 use App\Service\WebaboSalesCodeCombinationCatalogService;
@@ -31,9 +32,13 @@ final class WebaboOfferController extends AbstractApiController
     }
 
     #[Route('/offers', name: 'api_webabo_offers', methods: ['GET'])]
-    public function offers(Request $request): JsonResponse
+    public function offers(Request $request, AbelRoutingSettings $routing): JsonResponse
     {
         $this->requireApiAccess($request);
+
+        if (!$routing->hasWebaboCatalog()) {
+            throw new ApiProblemException(503, 'abel_catalog_unavailable', 'AbelO heeft geen WebAbo-catalogus voor werfsleutels.');
+        }
 
         $limit = $this->parseQueryInt($request, 'limit', 20, 1, 250) ?? 20;
         $items = $this->webaboOfferCatalog->search(

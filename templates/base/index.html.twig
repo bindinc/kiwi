@@ -41,7 +41,14 @@
                 <div class="header-top">
                     <div class="header-brand">
                         <img class="header-logo" src="{{ asset('img/Bindinc-Logo-RGB-WIT-2023.svg') }}" alt="Bindinc">
-                        <h1>KIWI <i id="kiwiVersion">{{ app_version }}</i></h1>
+                        <div class="header-identity">
+                            <h1>KIWI <i id="kiwiVersion">{{ app_version }}</i></h1>
+                            <span id="abelEnvironment" role="status" data-url="{{ path('api_abel_environments') }}">
+                                <span data-personal-label data-i18n="contextualFeedback.settings.personalShort" {% if abel_environments.personal == abel_environments.global %}hidden{% endif %}>Persoonlijk</span>
+                                <span data-personal-value>{{ abel_environments.personal ?? '—' }}</span>
+                                <span data-global-group {% if abel_environments.personal == abel_environments.global %}hidden{% endif %}><span class="environment-separator" aria-hidden="true">· </span><span data-i18n="contextualFeedback.settings.globalShort">Globaal</span> <span data-global-value>{{ abel_environments.global ?? '—' }}</span></span>
+                            </span>
+                        </div>
                     </div>
 
                     <section id="customerWorkSessionBar" class="customer-work-session-bar" aria-live="polite">

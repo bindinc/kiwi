@@ -9,7 +9,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final class HupApiConfigProvider
 {
-    private ?HupApiConfig $config = null;
+    /** @var array<string, HupApiConfig> */
+    private array $profiles = [];
 
     public function __construct(
         private readonly ClientSecretsLoader $clientSecretsLoader,
@@ -22,19 +23,27 @@ final class HupApiConfigProvider
 
     public function getConfig(): HupApiConfig
     {
-        if (null !== $this->config) {
-            return $this->config;
-        }
-
         $sectionName = $this->preview ? $this->previewSection : 'hup';
         $catalog = 'hup_preview_offers' === $this->previewSection;
         $sectionName = $this->routing?->section($catalog ? 'global' : 'personal', $sectionName) ?? $sectionName;
+        return $this->profiles[$sectionName] ??= $this->loadProfile($sectionName, $catalog);
+    }
+
+    private function loadProfile(string $sectionName, bool $catalog): HupApiConfig
+    {
         $section = $this->clientSecretsLoader->getSection($sectionName);
         if ([] === $section && 'hup' !== $sectionName) {
             throw new \RuntimeException(sprintf('Preview configuration section "%s" is missing.', $sectionName));
         }
 
-        $ppaBaseUrl = $this->normalizeOptionalString($section['ppa_base_url'] ?? null);
+        $ppaBaseUrl = $this->normalizeOptionalString($section['ppa_base_url'] ?? null) ?? match ($sectionName) {
+            'hup_preview' => 'https://ppa-rest-api-dev.bindinc.nl/subscription',
+            'hup_preview_offers' => 'https://ppa-rest-api-tst.bindinc.nl/subscription',
+            default => null,
+        };
+        if ($catalog && 'hup_preview' === $sectionName) {
+            throw new \RuntimeException('AbelO has no WebAbo catalog.');
+        }
         $tokenUrl = trim((string) ($section['hup_oidc_token'] ?? ''));
         $webaboBaseUrl = trim((string) ($section['webabo_base_url'] ?? ''));
         $usesPpa = !$catalog && 'hup' !== $sectionName;
@@ -61,7 +70,7 @@ final class HupApiConfigProvider
             throw new \RuntimeException('HUP client secrets configuratie bevat geen bruikbare credentials.');
         }
 
-        $this->config = new HupApiConfig(
+        return new HupApiConfig(
             webaboBaseUrl: $webaboBaseUrl,
             ppaBaseUrl: $ppaBaseUrl,
             tokenUrl: $tokenUrl,
@@ -74,8 +83,6 @@ final class HupApiConfigProvider
             scope: $this->normalizeOptionalString($section['scope'] ?? null),
             preview: 'hup' !== $sectionName,
         );
-
-        return $this->config;
     }
 
     /**

@@ -16,13 +16,15 @@ use App\Webabo\WebaboOfferClient;
 use App\Webabo\WebaboSalesCodeCombinationClient;
 use App\Webabo\WebaboStartDateClient;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
-final class PreviewAbelRoutingTest extends KernelTestCase
+final class PreviewAbelRoutingTest extends WebTestCase
 {
+    use AuthenticatedClientTrait;
+
     private string $configPath;
     private string|false $previousConfigPath;
     private string|false $previousPreview;
@@ -135,26 +137,64 @@ final class PreviewAbelRoutingTest extends KernelTestCase
         $connection->delete('webabo_offers_cache', ['sales_code' => 'PREVIEW-ISOLATION-FIXTURE']);
     }
 
-    public function testConfiguredRoutesCanReverseThePreviewDefaults(): void
+    public function testAdministratorCanSwitchEachScopeWithExistingApiClients(): void
     {
         $config = json_decode(file_get_contents($this->configPath), true, flags: JSON_THROW_ON_ERROR);
-        $config['hup_preview']['webabo_base_url'] = 'https://webabo-dev.example.test/webabo';
-        $config['hup_preview_offers']['ppa_base_url'] = 'https://ppa-test.example.test/subscription';
+        // Existing deployments only need separate realm credentials and the AbelT WebAbo URL.
+        unset($config['hup_preview']['ppa_base_url'], $config['hup_preview_offers']['ppa_base_url']);
         file_put_contents($this->configPath, json_encode($config, JSON_THROW_ON_ERROR));
-        $container = $this->bootPreview([
-            ['POST', 'https://dev-auth.example.test/token', '{"access_token":"o"}'],
-            ['GET', 'https://webabo-dev.example.test/webabo/offers', '[]', 'o'],
-            ['POST', 'https://test-auth.example.test/token', '{"access_token":"t"}'],
-            ['GET', 'https://ppa-test.example.test/subscription/public/personsearch', '{"content":[]}', 't'],
-        ]);
+
+        putenv('KIWI_HUP_PREVIEW=1');
+        $admin = $this->createAuthenticatedClient(['bink8s.app.kiwi.admin']);
+        $admin->disableReboot();
+        $container = self::getContainer();
+        $http = new MockHttpClient(static function (string $method, string $url, array $options): MockResponse {
+            $host = parse_url($url, PHP_URL_HOST);
+            $environment = match ($host) {
+                'dev-auth.example.test', 'ppa-rest-api-dev.bindinc.nl' => 'AbelO',
+                'test-auth.example.test', 'ppa-rest-api-tst.bindinc.nl', 'webabo-test.example.test' => 'AbelT',
+            };
+            if ($method === 'POST' && str_ends_with($url, '/token')) {
+                return new MockResponse(json_encode(['access_token' => $environment, 'expires_in' => 3600]));
+            }
+            self::assertContains('Authorization: Bearer '.$environment, $options['normalized_headers']['authorization']);
+            $response = match (parse_url($url, PHP_URL_PATH)) {
+                '/webabo/offers' => [['salesCode' => 'ROUTE', 'title' => $environment]],
+                '/subscription/public/personsearch' => ['environment' => $environment],
+            };
+
+            return new MockResponse(json_encode($response, JSON_THROW_ON_ERROR));
+        });
+        $container->set('http_client', $http);
+        $persons = $container->get(PersonSearchClient::class);
+        $offers = $container->get(WebaboOfferClient::class);
         $db = $container->get(EntityManagerInterface::class)->getConnection();
         $db->beginTransaction();
         try {
-            $routing = $container->get(\App\Webabo\AbelRoutingSettings::class);
-            $routing->save(['global' => 'AbelO', 'personal' => 'AbelT'], static function (): void {});
-            self::assertSame(['personal' => 'AbelT', 'global' => 'AbelO'], $routing->read());
-            $container->get(WebaboOfferClient::class)->fetchOffers();
-            $container->get(PersonSearchClient::class)->search([]);
+            // Warm both clients, including tokens for the identically named credentials.
+            self::assertSame('AbelO', $persons->search([])['environment']);
+            self::assertSame('AbelT', $offers->fetchOffers()[0]['title']);
+            foreach ([['AbelO', 'AbelO'], ['AbelT', 'AbelO'], ['AbelT', 'AbelT'], ['AbelO', 'AbelT']] as [$personal, $global]) {
+                $choices = ['personal' => $personal, 'global' => $global];
+                $admin->jsonRequest('PUT', '/api/v1/settings/abel', $choices);
+                self::assertResponseIsSuccessful();
+                $admin->request('GET', '/api/v1/settings/abel');
+                self::assertResponseIsSuccessful();
+                self::assertSame($choices + ['effective' => $choices], json_decode($admin->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR));
+                self::assertSame($personal, $persons->search([])['environment']);
+                $admin->request('GET', '/api/v1/abel-environments');
+                self::assertSame($choices, json_decode($admin->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR));
+                $admin->request('GET', '/api/v1/webabo/offers?query=ROUTE');
+                if ($global === 'AbelO') {
+                    self::assertResponseStatusCodeSame(503);
+                    self::assertNull($container->get(WebaboOfferRepository::class)->findOneBySalesCode('ROUTE'));
+                } else {
+                    self::assertResponseIsSuccessful();
+                    $catalog = json_decode($admin->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+                    self::assertSame('AbelT', $catalog['items'][0]['title']);
+                    self::assertSame('AbelT', $offers->fetchOffers()[0]['title']);
+                }
+            }
         } finally {
             $db->rollBack();
         }

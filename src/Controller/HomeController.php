@@ -11,6 +11,7 @@ use App\Oidc\OidcRoleAccess;
 use App\Oidc\OidcTokenInspector;
 use App\Oidc\RequestOidcContext;
 use App\Security\OidcUser;
+use App\Webabo\AbelRoutingSettings;
 use App\Service\DevelopmentFeedback\DevelopmentFeedbackSettings;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -40,7 +41,7 @@ final class HomeController extends AbstractController
     }
 
     #[Route('/', name: 'app_home', methods: ['GET'])]
-    public function index(Request $request): Response
+    public function index(Request $request, AbelRoutingSettings $routing): Response
     {
         $authenticatedUser = $this->getAuthenticatedUser();
         if (!$this->requestOidcContext->isAuthenticated($request, $authenticatedUser)) {
@@ -79,6 +80,7 @@ final class HomeController extends AbstractController
             'logout_url' => $logoutUrl,
             'contextual_feedback_available' => $this->developmentFeedbackSettings->isAllowedForRoles($roles),
             'contextual_feedback_enabled' => $this->developmentFeedbackSettings->isEnabled(),
+            'abel_environments' => $routing->environments(),
             'abel_settings_enabled' => in_array('bink8s.app.kiwi.admin', $roles, true),
             'contextual_feedback_settings_enabled' => $this->developmentFeedbackSettings->canManageSettings($roles),
         ]);

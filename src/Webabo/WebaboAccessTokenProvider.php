@@ -16,6 +16,8 @@ final class WebaboAccessTokenProvider
      */
     private array $tokenStateByCredential = [];
 
+    private ?HupApiConfig $activeConfig = null;
+
     public function __construct(
         private readonly HupApiConfigProvider $configProvider,
         private readonly HttpClientInterface $httpClient,
@@ -24,7 +26,7 @@ final class WebaboAccessTokenProvider
 
     public function getAccessToken(?string $credentialName = null, ?float $deadline = null): string
     {
-        $config = $this->configProvider->getConfig();
+        $config = $this->activeConfiguration();
         $credential = $config->getCredential($credentialName);
         $tokenState = $this->getTokenState($credential->name, $credential);
 
@@ -36,7 +38,7 @@ final class WebaboAccessTokenProvider
         // surviving pod or process restarts, so password-backed credentials always
         // mint a fresh access token directly.
         if ($credential->hasPasswordCredentials()) {
-            return $this->storeTokenData($credential->name, $this->requestToken($credential, [
+            return $this->storeTokenData($credential->name, $this->requestToken($config, $credential, [
                 'grant_type' => 'password',
                 'username' => $credential->username,
                 'password' => $credential->password,
@@ -46,7 +48,7 @@ final class WebaboAccessTokenProvider
         $refreshToken = $tokenState['refreshToken'] ?? $credential->refreshToken;
 
         if (null !== $refreshToken) {
-            return $this->storeTokenData($credential->name, $this->requestToken($credential, [
+            return $this->storeTokenData($credential->name, $this->requestToken($config, $credential, [
                 'grant_type' => 'refresh_token',
                 'refresh_token' => $refreshToken,
             ], $deadline));
@@ -60,20 +62,30 @@ final class WebaboAccessTokenProvider
 
     public function invalidateCachedToken(?string $credentialName = null): void
     {
-        $credential = $this->configProvider->getConfig()->getCredential($credentialName);
+        $credential = $this->activeConfiguration()->getCredential($credentialName);
         $tokenState = $this->getTokenState($credential->name, $credential);
         $tokenState['accessToken'] = null;
         $tokenState['expiresAt'] = null;
         $this->tokenStateByCredential[$credential->name] = $tokenState;
     }
 
+    private function activeConfiguration(): HupApiConfig
+    {
+        $config = $this->configProvider->getConfig();
+        if ($config !== $this->activeConfig) {
+            $this->tokenStateByCredential = [];
+            $this->activeConfig = $config;
+        }
+
+        return $config;
+    }
+
     /**
      * @param array<string, string|null> $grantParameters
      * @return array<string, mixed>
      */
-    private function requestToken(HupApiCredential $credential, array $grantParameters, ?float $deadline = null): array
+    private function requestToken(HupApiConfig $config, HupApiCredential $credential, array $grantParameters, ?float $deadline = null): array
     {
-        $config = $this->configProvider->getConfig();
         $headers = [
             'Accept' => 'application/json',
         ];

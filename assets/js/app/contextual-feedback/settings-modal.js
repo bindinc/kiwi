@@ -5,7 +5,27 @@ import { showFeedbackModal, hideFeedbackModal, syncFeedbackModalState } from './
 
 const settingsByDocument = new WeakMap();
 
+function showEnvironments(header, environments) {
+    if (!header || !environments) return;
+    const shared = environments.personal === environments.global;
+    header.querySelector('[data-personal-label]').hidden = shared;
+    header.querySelector('[data-personal-value]').textContent = environments.personal ?? '—';
+    header.querySelector('[data-global-group]').hidden = shared;
+    header.querySelector('[data-global-value]').textContent = environments.global ?? '—';
+}
+
 export function initContextualFeedbackSettings({ documentRef = document } = {}) {
+    const header = documentRef.getElementById('abelEnvironment');
+    if (header) {
+        documentRef.addEventListener('visibilitychange', async () => {
+            if (documentRef.visibilityState !== 'visible') return;
+            try {
+                showEnvironments(header, await fetchSettings(header.dataset.url));
+            } catch {
+                // Keep the last confirmed environments while the tab reconnects.
+            }
+        });
+    }
     const button = documentRef.getElementById('contextualFeedbackSettingsButton');
     if (!button) {
         return null;
@@ -92,6 +112,7 @@ function settingsShell(content, hasAdmin) {
                                 <option>AbelT</option><option>AbelO</option>
                             </select>
                             <small>${label(scope + 'Hint')}</small></label>`).join('')}
+                        <p data-catalog-warning hidden>${label('noWebabo')}</p>
                         <footer class="settings-actions">
                             <p role="status" data-admin-status></p>
                             ${saveButton(true)}
@@ -137,6 +158,8 @@ function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, o
             const values = payload ? await saveSettings(abelUrl, payload) : await fetchSettings(abelUrl);
             if (!isCurrent()) return;
             for (const scope of ['personal', 'global']) form.elements[scope].value = values[scope];
+            showEnvironments(documentRef.getElementById('abelEnvironment'), values.effective);
+            form.querySelector('[data-catalog-warning]').hidden = values.effective?.global !== 'AbelO';
             adminLoaded = true;
             setSettingsStatus(status, payload ? 'settings.saved' : null);
         } catch (error) {
@@ -174,6 +197,7 @@ function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, o
             roles.textContent = feedbackText('settings.allowedRoles', { roles: roles.dataset.feedbackSettingsAllowedRoles });
         }
         showFeedbackModal(modal);
+        adminLoaded = false;
         selectCategory('feedback', false);
         modal.querySelector('[data-category]')?.focus();
     }
@@ -195,6 +219,11 @@ function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, o
         modal.remove();
         syncFeedbackModalState(documentRef);
     }
+    modal.addEventListener('change', event => {
+        if (event.target.matches?.('[data-admin-form] [name="global"]')) {
+            modal.querySelector('[data-catalog-warning]').hidden = event.target.value !== 'AbelO';
+        }
+    });
     modal.addEventListener('click', (event) => {
         const category = event.target.closest?.('[data-category]');
         if (category) {

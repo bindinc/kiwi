@@ -52,6 +52,10 @@ final class ClientSecretsLoader
         }
 
         $path = $this->getResolvedPath();
+        if (!is_file($path)) {
+            return $this->config = [];
+        }
+
         $raw = file_get_contents($path);
         if (false === $raw) {
             $this->config = [];
