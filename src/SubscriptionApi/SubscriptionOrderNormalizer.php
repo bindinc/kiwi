@@ -98,6 +98,7 @@ final class SubscriptionOrderNormalizer
         }
 
         return $subscription + [
+            'periodStartDate' => $effectiveFrom,
             'titleCode' => $titleCode,
             'fullTitle' => $title,
             'kind' => $titleCode ? (\App\Service\SubscriptionStartDates::isMembership($titleCode) ? 'membership' : 'guide') : null,

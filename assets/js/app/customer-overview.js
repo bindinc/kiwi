@@ -149,7 +149,7 @@ function periodDetails(sub, index, lead, customer, today) {
     const descriptions = orderDescriptions(sub, overviewLabel);
     const payment = [descriptions.type, descriptions.payment, descriptions.rhythm].filter(Boolean).join(' · ');
     return `<details class="record-period"${sub === lead ? ' open' : ''}>
-        <summary><strong>${label}</strong> · ${status} · ${date(sub.startDate)} – ${date(sub.endDate)}
+        <summary><strong>${label}</strong> · ${status} · ${date(sub.periodStartDate ?? sub.startDate)} – ${date(sub.endDate)}
         <span class="record-period-payment">${escapeText(name + payment)}</span></summary>
         ${publicationTerms(sub, customer, today, descriptions)}</details>`;
 }

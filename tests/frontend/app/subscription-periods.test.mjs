@@ -35,6 +35,21 @@ test('a linked offer has one heading and cover, scannable payments and details o
     assert.match(publications(customer, '2026-06-30'), /<details class="record-period" open>\s*<summary><strong>Eerste periode/);
 });
 
+test('a future sequel shows its effective start in the summary and retains the original order date', () => {
+    const first = order('01', '02', { startDate: '2026-01-01', endDate: '2026-12-31' });
+    const sequel = order('02', null, {
+        startDate: '2026-01-01',
+        periodStartDate: '2027-01-01',
+        endDate: '2027-12-31',
+        status: 'future'
+    });
+    const html = publications({ subscriptions: [first, sequel] }, '2026-12-01');
+    const periods = html.split('<details class="record-period"');
+    assert.match(periods[1], /Eerste periode<\/strong> · Actief · 01-01-2026 – 31-12-2026/);
+    assert.match(periods[2], /Vervolgperiode<\/strong> · Toekomstig · 01-01-2027 – 31-12-2027/);
+    assert.match(periods[2], /Startdatum<\/dt><dd>01-01-2026/);
+});
+
 test('the four membership codes use the matching local publisher artwork', () => {
     globalThis.kiwiAssetPaths = { avrotrosLogo: '/avrotros.svg', kroncrvLogo: '/kroncrv.svg' };
     try {
