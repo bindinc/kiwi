@@ -2130,6 +2130,128 @@ select option {
 #customerRecordHistory summary { cursor: pointer; font-weight: var(--weight-medium); }
 #customerRecordHistory p { overflow-wrap: anywhere; }
 
+#customerRecordHistory .record-history-subscription > summary {
+    padding-block: var(--space-2);
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+}
+.record-timeline {
+    display: grid;
+    gap: var(--space-3);
+    padding-block: var(--space-2) var(--space-4);
+}
+.record-timeline-current {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-selected);
+    border-radius: var(--radius-md);
+}
+.record-timeline-current strong { margin-inline-end: var(--space-3); }
+.record-timeline-heading { margin: 0; }
+.record-timeline-message:empty { position: absolute; }
+.record-timeline > button { justify-self: start; }
+.record-timeline > [hidden] { display: none; }
+.record-timeline-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.record-timeline-list:empty { display: none; }
+.record-timeline-event {
+    --timeline-date-width: 7rem;
+    display: grid;
+    grid-template-columns: var(--timeline-date-width) minmax(0, 1fr);
+    gap: var(--space-3);
+}
+.record-timeline-date {
+    padding-block: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--font-size-label);
+    font-variant-numeric: tabular-nums;
+}
+.record-timeline-event-body {
+    position: relative;
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-3) 0 var(--space-3) var(--space-4);
+    border-inline-start: 1px solid var(--border-subtle);
+    border-block-end: 1px solid var(--border-subtle);
+}
+.record-timeline-event-body::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -4px;
+    inset-block-start: calc(var(--space-3) + 0.35em);
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background: var(--action);
+}
+.record-timeline-kind, .record-timeline-meta, .record-timeline-current p {
+    color: var(--text-muted);
+    font-size: var(--font-size-label);
+}
+.record-timeline-kind {
+    color: var(--action);
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+}
+.record-timeline-memo { white-space: pre-wrap; }
+.record-timeline-event-title { font-weight: var(--weight-medium); }
+#customerRecordHistory .record-timeline-details {
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+#customerRecordHistory .record-timeline-details summary {
+    width: fit-content;
+    min-block-size: 24px;
+    padding-block: var(--space-1);
+    color: var(--action);
+    font-size: var(--font-size-label);
+}
+.record-timeline-details dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--space-2) var(--space-4);
+    margin-block: var(--space-2);
+    font-size: var(--font-size-label);
+    overflow-wrap: anywhere;
+}
+.record-timeline-details dt { color: var(--text-muted); }
+.record-timeline-details dd { margin: 0; }
+
+.record-timeline-consolidated { padding: 0 var(--space-1); }
+.record-timeline-consolidated .record-timeline-event {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+}
+.record-timeline-consolidated .record-timeline-date { padding: var(--space-3) 0 0 var(--space-4); }
+.record-timeline-consolidated .record-timeline-event-body { padding-block-start: var(--space-1); }
+.record-timeline-consolidated .record-timeline-event-body::before { inset-block-start: calc(var(--space-1) + 0.35em); }
+.record-timeline-consolidated .record-timeline-details summary {
+    cursor: pointer;
+    min-block-size: 24px;
+    color: var(--action);
+    font-size: var(--font-size-label);
+}
+
+@media (max-width: 36rem) {
+    .record-timeline-event {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
+    .record-timeline-date { padding: var(--space-3) 0 0 var(--space-4); }
+    .record-timeline-event-body { padding-block-start: var(--space-1); }
+    .record-timeline-event-body::before { inset-block-start: calc(var(--space-1) + 0.35em); }
+}
+
+
 .subscription-group {
     display: flex;
     flex-direction: column;

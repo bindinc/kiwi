@@ -298,7 +298,7 @@ function testAddContactMomentResolvesCustomerById() {
     });
 }
 
-function testSubscriptionApiCustomerKeepsContactHistoryReadonlyAndEmpty() {
+function testSubscriptionApiCustomerKeepsItsReadOnlyTimeline() {
     withGlobalState(() => {
         const customer = {
             id: 31,
@@ -318,9 +318,8 @@ function testSubscriptionApiCustomerKeepsContactHistoryReadonlyAndEmpty() {
             highlightId: null,
             lastEntry: null
         };
-        const historyContainer = {
-            innerHTML: ''
-        };
+        const abelTimeline = '<ol><li>Abel order event</li></ol>';
+        const historyContainer = { innerHTML: abelTimeline };
         let savedCustomersCount = 0;
         let postCalls = 0;
 
@@ -373,8 +372,7 @@ function testSubscriptionApiCustomerKeepsContactHistoryReadonlyAndEmpty() {
         assert.equal(postCalls, 0);
 
         displayContactHistory();
-        assert.equal(historyContainer.innerHTML.includes('Bekijk de ordergeschiedenis'), true);
-        assert.equal(historyContainer.innerHTML.includes('Mag niet zichtbaar blijven'), false);
+        assert.equal(historyContainer.innerHTML, abelTimeline);
     });
 }
 
@@ -470,7 +468,7 @@ async function run() {
     testPushContactHistoryTracksHighlightAndPersistsViaSaveCustomers();
     await testPushContactHistoryPersistsViaApiWhenAvailable();
     testAddContactMomentResolvesCustomerById();
-    testSubscriptionApiCustomerKeepsContactHistoryReadonlyAndEmpty();
+    testSubscriptionApiCustomerKeepsItsReadOnlyTimeline();
     testResetContactHistoryViewStateClearsTimerAndState();
     testHistoryStaysEmptyUntilAnotherCustomerIsOpened();
     console.log('contact history slice tests passed');

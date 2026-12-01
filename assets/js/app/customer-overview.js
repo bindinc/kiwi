@@ -1,5 +1,8 @@
 import { orderDescriptions } from './order-descriptions.js';
 import { subscriptionPeriods } from './subscription-periods.js';
+import {
+    createHistoryLoader, historyDate, historyPageSize, historySources, historyTerms, subscriptionHistory
+} from './subscription-history.js';
 import nl from '../i18n/nl.js';
 import { escapeText, iconLabel } from './interface-icons.js';
 import { localCalendarDate } from './subscription-start-dates.js';
@@ -236,122 +239,267 @@ function localHistory(root, customer) {
         else for (const line of lines) block.append(element('p', line));
     }
 }
-function periodLabel(entry, today) {
-    if (entry.start && entry.start.slice(0, 10) > today) return overviewLabel('future');
-    if (entry.end && entry.end.slice(0, 10) < today) return overviewLabel('past');
-    return entry.start ? overviewLabel('current') : '';
+function historyText(tag, content, className, sensitive) {
+    const node = element(tag, content);
+    if (className) node.className = className;
+    if (sensitive) node.setAttribute('data-feedback-sensitive', sensitive);
+    return node;
 }
 
-function remoteSection(root, label, url, api) {
-    const block = disclosure(root, label);
-    const content = element('div');
-    const button = element('button', overviewLabel('more'));
-    button.type = 'button';
-    button.className = 'btn btn-small btn-secondary';
-    button.hidden = true;
-    const message = element('p');
-    message.hidden = true;
-    message.setAttribute('role', 'status');
-    block.append(content, message, button);
-    let page = 0;
-    let loading = false;
-    async function load() {
-        if (loading || !block.isConnected) return;
-        loading = true;
-        button.disabled = true;
-        message.textContent = overviewLabel('loading');
-        message.hidden = false;
-        try {
-            const result = await api.get(`${url}&page=${page}`);
-            if (!block.isConnected) return;
-            message.hidden = true;
-            for (const entry of result.items) {
-                const state = periodLabel(entry, localCalendarDate());
-                const descriptions = orderDescriptions({ ...entry, subscriptionType: entry.subscriptionType ?? entry.type }, overviewLabel);
-                const text = [
-                    state,
-                    `${date(entry.start)} – ${date(entry.end)}`,
-                    entry.label,
-                    descriptions.type,
-                    entry.priceGroup && `${overviewLabel('price')} ${entry.priceGroup}`,
-                    descriptions.payment && `${overviewLabel('payment')} ${descriptions.payment}`,
-                    descriptions.rhythm && `${overviewLabel('rhythm')} ${descriptions.rhythm}`,
-                    descriptions.commitment && `${overviewLabel(descriptions.usesDefaultCommitment ? 'defaultCommitment' : 'orderCommitment')} ${descriptions.commitment}`,
-                    descriptions.defaultStop && `${overviewLabel('defaultStop')} ${descriptions.defaultStop}`,
-                    descriptions.terminationCalculation && `${overviewLabel('terminationCalculation')} ${descriptions.terminationCalculation}`,
-                    entry.memo
-                ]
-                    .filter(Boolean)
-                    .join(' · ');
-                content.append(element('p', text));
-            }
-            if (!content.children.length && !result.hasMore) content.append(element('p', overviewLabel('noneRecorded')));
-            page++;
-            button.textContent = overviewLabel('more');
-            button.hidden = !result.hasMore;
-        } catch {
-            message.textContent = overviewLabel('unavailableHistory');
-            button.hidden = false;
-            button.textContent = overviewLabel('retry');
-        } finally {
-            button.disabled = false;
-            loading = false;
+function historyDateRange(entry) {
+    const start = historyDate(entry.start);
+    const end = historyDate(entry.end);
+    if (!end || end === start) return date(start);
+    return date(start) + ' – ' + date(end);
+}
+
+function historyDetails(terms, context) {
+    const details = historyText('details', null, 'record-timeline-details');
+    const summary = element('summary', overviewLabel('historyDetails'));
+    summary.setAttribute('aria-label', overviewLabel('historyDetails') + ' · ' + context);
+    const list = element('dl');
+    for (const [key, value] of Object.entries(terms)) {
+        if (!value) continue;
+        const term = element('div');
+        term.append(element('dt', overviewLabel(key)), element('dd', value));
+        list.append(term);
+    }
+    if (!list.childElementCount) return null;
+    details.append(summary, list);
+    return details;
+}
+
+function timelineCurrent(entry) {
+    const summary = historyText('div', null, 'record-timeline-current');
+    const range = historyDateRange(entry);
+    const terms = historyTerms(entry, overviewLabel);
+    const main = element('div');
+    main.append(historyText('strong', overviewLabel('historyCurrent')), historyText('span', range));
+    const billing = ['payment', 'rhythm']
+        .filter((key) => terms[key])
+        .map((key) => overviewLabel(key) + ' ' + terms[key]);
+    if (billing.length) main.append(historyText('p', billing.join(' · ')));
+    summary.append(main);
+    const details = historyDetails(terms, overviewLabel('historyCurrent'));
+    if (details) summary.append(details);
+    return summary;
+}
+
+function timelineEvent(event, showOrder, consolidated) {
+    const row = historyText('li', null, 'record-timeline-event');
+    const day = historyText(event.start ? 'time' : 'span', date(event.start), 'record-timeline-date');
+    if (event.start) day.dateTime = event.start;
+    const body = historyText('div', null, 'record-timeline-event-body');
+    const category = historyText('div', overviewLabel(event.kind), 'record-timeline-kind');
+    if (event.future) category.append(' · ', overviewLabel('future'));
+    body.append(category);
+    if (showOrder || consolidated) {
+        const reference = historyText('p', consolidated ? publicationName(event.order) : '', 'record-timeline-meta');
+        const orderNumber = event.order.orderNumber || event.order.id;
+        if (orderNumber) {
+            if (consolidated) reference.append(' · ');
+            reference.append(overviewLabel('historyOrder') + ' ', historyText('span', orderNumber, '', 'id'));
+        }
+        if (reference.textContent) body.append(reference);
+    }
+    if (event.terms) {
+        for (const change of event.changes) {
+            const changeLabel = overviewLabel(change.key) + ' · ' + change.before + ' → ' + change.after;
+            body.append(historyText('p', changeLabel, 'record-timeline-event-title'));
+        }
+        body.append(historyText('p', historyDateRange(event.entry), 'record-timeline-meta'));
+        const details = historyDetails(event.terms, overviewLabel(event.kind) + ' · ' + date(event.start));
+        if (details) body.append(details);
+    } else {
+        const { label, start, end, memo } = event.entry;
+        if (label) body.append(historyText('p', label, 'record-timeline-event-title', 'opaque-text'));
+        if (historyDate(end) && historyDate(end) !== historyDate(start)) {
+            body.append(historyText('p', historyDateRange(event.entry), 'record-timeline-meta'));
+        }
+        if (memo) {
+            const note = historyText('p', overviewLabel('historyMemo') + ' · ', 'record-timeline-meta');
+            note.append(historyText('span', memo, 'record-timeline-memo', 'opaque-text'));
+            body.append(note);
         }
     }
-    button.addEventListener('click', load);
-    block.addEventListener('toggle', () => {
-        if (block.open && !content.children.length) void load();
-    });
+    row.append(day, body);
+    return row;
 }
+
+function preserveTimelineNode(previous, next) {
+    if (!previous || !next) return next;
+    const before = previous.querySelector('details');
+    const after = next.querySelector('details');
+    if (before && after) after.open = before.open;
+    if (previous.hasAttribute('tabindex')) next.tabIndex = previous.tabIndex;
+    return previous.isEqualNode(next) ? previous : next;
+}
+
+function mountTimeline(parent, periods, activeOrder, sources, loader, today, { consolidated = false, missing = false } = {}) {
+    const wrapper = historyText('div', null, consolidated ? 'record-timeline record-timeline-consolidated' : 'record-timeline');
+    wrapper.tabIndex = -1;
+    const currentRegion = element('div');
+    if (!consolidated) wrapper.append(currentRegion, historyText('h4', overviewLabel('historyTimeline'), 'record-timeline-heading'));
+    const message = historyText('p', '', 'record-timeline-message');
+    message.setAttribute('role', 'status');
+    const list = historyText('ol', null, 'record-timeline-list');
+    list.setAttribute('role', 'list');
+    list.setAttribute('aria-label', overviewLabel('historyNewestFirst'));
+    const retry = historyText('button', overviewLabel('retry'), 'btn btn-small btn-secondary');
+    const scan = historyText('button', overviewLabel('historySearchMore'), 'btn btn-small btn-secondary');
+    const more = historyText('button', overviewLabel('historyLoadOlder'), 'btn btn-small btn-secondary');
+    retry.type = scan.type = more.type = 'button';
+    more.hidden = scan.hidden = retry.hidden = true;
+    wrapper.append(message, retry, scan, list, more);
+    parent.append(wrapper);
+
+    let events = [];
+    let visibleLimit = historyPageSize;
+    let lastSourceState;
+    let rows = new Map();
+
+    function updateRows() {
+        const focused = document.activeElement;
+        const focusedSummary = focused?.matches('summary');
+        let focusTarget;
+        const updated = new Map();
+        for (const event of events.slice(0, visibleLimit)) {
+            const previous = rows.get(event.key);
+            const next = preserveTimelineNode(previous, timelineEvent(event, periods.length > 1, consolidated));
+            if (previous?.contains(focused)) focusTarget = focusedSummary ? next.querySelector('summary') : next;
+            updated.set(event.key, next);
+        }
+        let position = list.firstElementChild;
+        for (const row of updated.values()) {
+            if (row === position) {
+                position = position.nextElementSibling;
+                continue;
+            }
+            if (row.parentNode === list && typeof list.moveBefore === 'function') list.moveBefore(row, position);
+            else list.insertBefore(row, position);
+        }
+        while (position) {
+            const next = position.nextElementSibling;
+            position.remove();
+            position = next;
+        }
+        const hadRowFocus = [...rows.values()].some((row) => row.contains(focused));
+        rows = updated;
+        if (hadRowFocus && document.activeElement !== focusTarget) {
+            (focusTarget || wrapper).focus({ preventScroll: true });
+        }
+    }
+
+    function updateCurrent(current) {
+        const previous = currentRegion.firstElementChild;
+        const next = preserveTimelineNode(previous, current ? timelineCurrent(current) : null);
+        if (next === previous) return;
+        const hadFocus = currentRegion.contains(document.activeElement);
+        currentRegion.replaceChildren(...(next ? [next] : []));
+        if (hadFocus) (next?.querySelector('summary') || wrapper).focus({ preventScroll: true });
+    }
+
+    function setStatus(key) {
+        const text = key ? overviewLabel(key) : '';
+        if (message.textContent !== text) message.textContent = text;
+    }
+
+    function update() {
+        if (!consolidated && !parent.open) return;
+        const sourceState = sources.map(({ nextPage, pending, done, failed }) =>
+            `${nextPage}:${Boolean(pending)}:${Boolean(done)}:${Boolean(failed)}`).join(',');
+        if (lastSourceState === sourceState) return;
+        lastSourceState = sourceState;
+        const loading = sources.some((source) => source.pending);
+        const failed = sources.some((source) => source.failed);
+        const remaining = sources.some((source) => !source.done && !source.failed);
+        const history = subscriptionHistory(periods, activeOrder, sources, today, overviewLabel);
+        events = history.events;
+        if (!consolidated) updateCurrent(history.current);
+        updateRows();
+
+        if (loading) setStatus(events.length ? 'historyProvisional' : 'loading');
+        else if (failed || missing || periods.some((period) => !period.historyOrderId)) {
+            setStatus(events.length ? 'historyPartial' : 'unavailableHistory');
+        } else if (remaining) setStatus('historyUnscanned');
+        else setStatus(events.length ? null : 'noneRecorded');
+
+        const focused = document.activeElement;
+        retry.hidden = loading || !failed;
+        scan.hidden = loading || !remaining;
+        more.hidden = loading || remaining || events.length <= visibleLimit;
+        if ([retry, scan, more].some((button) => button === focused && button.hidden)) {
+            wrapper.focus({ preventScroll: true });
+        }
+    }
+
+    retry.addEventListener('click', () => loader.load(sources, { retry: true }));
+    scan.addEventListener('click', () => loader.load(sources));
+    more.addEventListener('click', () => {
+        const firstNewRow = events[visibleLimit];
+        visibleLimit += historyPageSize;
+        updateRows();
+        more.hidden = events.length <= visibleLimit;
+        const row = rows.get(firstNewRow?.key);
+        if (row) {
+            row.tabIndex = -1;
+            row.focus();
+        }
+    });
+    if (!consolidated) parent.addEventListener('toggle', update);
+    return { wrapper, update };
+}
+
 function renderHistory(customer, personsUrl, api) {
     const root = document.getElementById('customerRecordHistory');
     if (!root?.replaceChildren) return;
     root.replaceChildren();
     if (customer.sourceSystem !== 'subscription-api') return localHistory(root, customer);
+    const sidebar = document.getElementById('contactHistory');
+    sidebar?.replaceChildren();
     const orders = customer.subscriptions || [];
     if (customer.ordersState === 'unavailable' || !orders.length) {
-        root.append(
-            element('p', overviewLabel(customer.ordersState === 'loaded' ? 'noOrderHistory' : 'unavailableHistory'))
-        );
+        const key = customer.ordersState === 'loaded' ? 'noOrderHistory' : 'unavailableHistory';
+        root.append(element('p', overviewLabel(key)));
+        sidebar?.append(element('p', overviewLabel(key)));
         return;
     }
-    for (const periods of subscriptionPeriods(orders)) {
-        const lead = leadingPeriod(periods, localCalendarDate());
-        const name = publicationName(lead);
-        const label = periods.length > 1 ? name : name + ' · ' + (lead.orderNumber || lead.id);
-        const group = disclosure(root, label);
-        periods.forEach((sub, index) => {
-            const periodName = overviewLabel(index === 0 ? 'firstPeriod' : 'followupPeriod');
-            const section = periods.length === 1 ? group : disclosure(group, periodName + ' · ' + (sub.orderNumber || sub.id));
-            renderOrderHistory(section, sub, customer, personsUrl, api);
+    const today = localCalendarDate();
+    const sources = historySources(orders, customer, personsUrl);
+    const views = [];
+    let lifetime;
+    let scheduled = false;
+    const loader = createHistoryLoader(api, () => lifetime?.isConnected, () => {
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(() => {
+            scheduled = false;
+            if (!lifetime?.isConnected) return;
+            for (const view of views) view.update();
         });
+    });
+    for (const periods of subscriptionPeriods(orders)) {
+        const lead = leadingPeriod(periods, today);
+        const group = disclosure(root, publicationName(lead));
+        group.className = 'record-history-subscription';
+        const number = lead.orderNumber || lead.id;
+        if (periods.length === 1 && number) {
+            group.firstElementChild.append(' · ', historyText('span', number, '', 'id'));
+        }
+        const activeOrder = publicationStatus(lead, today) === 'active' ? lead : null;
+        const groupSources = sources.filter(({ order }) => periods.includes(order));
+        views.push(mountTimeline(group, periods, activeOrder, groupSources, loader, today));
     }
-}
-function renderOrderHistory(group, sub, customer, personsUrl, api) {
-    if (sub.terminationDate)
-        group.append(
-            element(
-                'p',
-                `${overviewLabel('termination')} · ${date(sub.terminationDate)} · ${value(sub.terminationReason)}`
-            )
-        );
-    if (!sub.historyOrderId) {
-        group.append(element('p', overviewLabel('unavailableHistory')));
-        return;
+    // Both views consume the same customer-scoped pages and retries.
+    lifetime = root.firstElementChild;
+    if (sidebar) {
+        const sidebarView = mountTimeline(sidebar, orders, null, sources, loader, today, {
+            consolidated: true, missing: customer.ordersState === 'partial'
+        });
+        lifetime = sidebarView.wrapper;
+        views.push(sidebarView);
     }
-    const base = `${personsUrl}/${encodeURIComponent(customer.personId)}/orders/${encodeURIComponent(sub.historyOrderId)}`;
-    for (const [section, label] of [
-        ['revisions', 'revisions'],
-        ['complaints', 'complaintNotes'],
-        ['intermissions', 'intermissionNotes']
-    ]) {
-        remoteSection(
-            group,
-            overviewLabel(label),
-            `${base}/${section}?credentialKey=${encodeURIComponent(customer.credentialKey)}`,
-            api
-        );
-    }
+    loader.load(sources);
 }
 
 export { publications, renderHistory, publicationStatus };
