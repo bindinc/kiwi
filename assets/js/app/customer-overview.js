@@ -1,3 +1,4 @@
+import { subscriptionPeriods } from './subscription-periods.js';
 import nl from '../i18n/nl.js';
 import { escapeText, iconLabel } from './interface-icons.js';
 import { localCalendarDate } from './subscription-start-dates.js';
@@ -46,8 +47,13 @@ function payerLabel(sub, customer) {
     return String(sub.requesterPersonId) === String(customer.id) ? overviewLabel('self') : sub.requesterPersonId;
 }
 const coverTitles = new Set(['avrobode', 'kromagazine', 'mikrogids', 'ncrvgids', 'televizier', 'troskompas', 'tvkrant']);
+const membershipLogos = { ATV: 'avrotrosLogo', ATL: 'avrotrosLogo', ATM: 'avrotrosLogo', STKN: 'kroncrvLogo' };
+
 function publicationCover(sub) {
-    if (sub.kind === 'membership') return '';
+    if (sub.kind === 'membership') {
+        const src = globalThis.kiwiAssetPaths?.[membershipLogos[sub.titleCode]];
+        return src ? `<img class="record-cover record-membership-logo" src="${escapeText(src)}" alt="" width="100" height="145">` : '';
+    }
     const title = [sub.fullTitle, sub.magazine]
         .map((name) => String(name || '').toLowerCase().replace(/[ -]/g, ''))
         .find((name) => coverTitles.has(name));
@@ -55,11 +61,8 @@ function publicationCover(sub) {
     const base = globalThis.kiwiBasePath || '';
     return `<img class="record-cover" src="${escapeText(base)}/api/v1/catalog/covers/${title}" alt="" width="100" height="145" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
 }
-function publicationCard(sub, customer, today) {
+function publicationTerms(sub, customer, today) {
     const status = publicationStatus(sub, today);
-    const title = sub.fullTitle || (sub.magazine !== sub.titleCode && sub.magazine) || overviewLabel('unknownTitle');
-    const code = sub.titleCode || overviewLabel('unknownCode');
-    const kind = { membership: 'membership', guide: 'guide' }[sub.kind] || 'unknownKind';
     const amount = sub.outstandingAmount;
     const balance =
         typeof amount === 'number' && Number.isFinite(amount)
@@ -114,19 +117,48 @@ function publicationCard(sub, customer, today) {
         .filter(([day]) => day)
         .map(([day, key]) => `${overviewLabel(key)} · ${date(day)}${day > today ? ` · ${overviewLabel('future')}` : ''}`);
     const actions = orderActions(sub, status, customer);
-    return `<article class="record-publication">
-        ${publicationCover(sub)}
-        <div class="record-publication-body">
-        <header><div class="subscription-name" data-feedback-public>${escapeText(code)} – ${escapeText(title)}</div>
-        <span class="record-kind">${overviewLabel(kind)}</span><span class="subscription-status status-${status}">${overviewLabel(status)}</span></header>
-        <div class="record-terms">${[datesAndTerms, billing, acquisition].map(fields => '<dl>' + fields.join('') + '</dl>').join('')}</div>
+    return `<div class="record-terms">${[datesAndTerms, billing, acquisition].map(fields => '<dl>' + fields.join('') + '</dl>').join('')}</div>
         ${[...scheduled, ...extra]
             .filter(Boolean)
             .map((text) => `<p class="record-note">${escapeText(text)}</p>`)
             .join('')}
-        ${actions ? `<div class="record-actions">${actions}</div>` : ''}
-        </div>
-    </article>`;
+        ${actions ? `<div class="record-actions">${actions}</div>` : ''}`;
+}
+
+function publicationName(sub) {
+    const title = sub.fullTitle || (sub.magazine !== sub.titleCode && sub.magazine) || overviewLabel('unknownTitle');
+    return (sub.titleCode || overviewLabel('unknownCode')) + ' – ' + title;
+}
+
+function leadingPeriod(periods, today) {
+    const active = periods.filter((sub) => publicationStatus(sub, today) === 'active');
+    return active.at(-1) || periods.find((sub) => publicationStatus(sub, today) === 'future') || periods.at(-1);
+}
+
+function periodDetails(sub, index, lead, customer, today) {
+    const label = overviewLabel(index === 0 ? 'firstPeriod' : 'followupPeriod');
+    const status = overviewLabel(publicationStatus(sub, today));
+    const name = publicationName(sub) !== publicationName(lead) ? publicationName(sub) + ' · ' : '';
+    const payment = [sub.subscriptionType, sub.paymentMethod, sub.invoiceFrequency].filter(Boolean).join(' · ');
+    return `<details class="record-period"${sub === lead ? ' open' : ''}>
+        <summary><strong>${label}</strong> · ${status} · ${date(sub.startDate)} – ${date(sub.endDate)}
+        <span class="record-period-payment">${escapeText(name + payment)}</span></summary>
+        ${publicationTerms(sub, customer, today)}</details>`;
+}
+
+function publicationCard({ periods, lead }, customer, today) {
+    const status = publicationStatus(lead, today);
+    const kind = { membership: 'membership', guide: 'guide' }[lead.kind] || 'unknownKind';
+    const contents = periods.length === 1
+        ? publicationTerms(lead, customer, today)
+        : periods.map((sub, index) => periodDetails(sub, index, lead, customer, today)).join('');
+    return `<article class="record-publication">
+        ${publicationCover(lead)}
+        <div class="record-publication-body">
+        <header><div class="subscription-name" data-feedback-public>${escapeText(publicationName(lead))}</div>
+        <span class="record-kind">${overviewLabel(kind)}</span><span class="subscription-status status-${status}">${overviewLabel(status)}</span></header>
+        ${contents}
+        </div></article>`;
 }
 function publications(customer, today = localCalendarDate()) {
     const orders = customer?.subscriptions || [];
@@ -134,12 +166,13 @@ function publications(customer, today = localCalendarDate()) {
     const warning = state === 'unavailable' || state === 'partial' ? `<p role="status">${overviewLabel(state)}</p>` : '';
     if (!orders.length) return warning || `<p class="empty-state-small">${overviewLabel('none')}</p>`;
     const priority = { active: 0, future: 1 };
-    const sorted = [...orders].sort(
-        (a, b) =>
+    const groups = subscriptionPeriods(orders).map((periods) => ({ periods, lead: leadingPeriod(periods, today) }));
+    const sorted = groups.sort(
+        ({ lead: a }, { lead: b }) =>
             (priority[publicationStatus(a, today)] ?? 2) - (priority[publicationStatus(b, today)] ?? 2) ||
             String(b.startDate || '').localeCompare(a.startDate || '')
     );
-    return warning + sorted.map((sub) => publicationCard(sub, customer, today)).join('');
+    return warning + sorted.map((group) => publicationCard(group, customer, today)).join('');
 }
 
 function element(tag, text) {
@@ -269,35 +302,42 @@ function renderHistory(customer, personsUrl, api) {
         );
         return;
     }
-    for (const sub of orders) {
-        const group = disclosure(
-            root,
-            `${sub.titleCode || ''} ${sub.fullTitle || sub.magazine} · ${sub.orderNumber || sub.id}`
+    for (const periods of subscriptionPeriods(orders)) {
+        const lead = leadingPeriod(periods, localCalendarDate());
+        const name = publicationName(lead);
+        const label = periods.length > 1 ? name : name + ' · ' + (lead.orderNumber || lead.id);
+        const group = disclosure(root, label);
+        periods.forEach((sub, index) => {
+            const periodName = overviewLabel(index === 0 ? 'firstPeriod' : 'followupPeriod');
+            const section = periods.length === 1 ? group : disclosure(group, periodName + ' · ' + (sub.orderNumber || sub.id));
+            renderOrderHistory(section, sub, customer, personsUrl, api);
+        });
+    }
+}
+function renderOrderHistory(group, sub, customer, personsUrl, api) {
+    if (sub.terminationDate)
+        group.append(
+            element(
+                'p',
+                `${overviewLabel('termination')} · ${date(sub.terminationDate)} · ${value(sub.terminationReason)}`
+            )
         );
-        if (sub.terminationDate)
-            group.append(
-                element(
-                    'p',
-                    `${overviewLabel('termination')} · ${date(sub.terminationDate)} · ${value(sub.terminationReason)}`
-                )
-            );
-        if (!sub.historyOrderId) {
-            group.append(element('p', overviewLabel('unavailableHistory')));
-            continue;
-        }
-        const base = `${personsUrl}/${encodeURIComponent(customer.personId)}/orders/${encodeURIComponent(sub.historyOrderId)}`;
-        for (const [section, label] of [
-            ['revisions', 'revisions'],
-            ['complaints', 'complaintNotes'],
-            ['intermissions', 'intermissionNotes']
-        ]) {
-            remoteSection(
-                group,
-                overviewLabel(label),
-                `${base}/${section}?credentialKey=${encodeURIComponent(customer.credentialKey)}`,
-                api
-            );
-        }
+    if (!sub.historyOrderId) {
+        group.append(element('p', overviewLabel('unavailableHistory')));
+        return;
+    }
+    const base = `${personsUrl}/${encodeURIComponent(customer.personId)}/orders/${encodeURIComponent(sub.historyOrderId)}`;
+    for (const [section, label] of [
+        ['revisions', 'revisions'],
+        ['complaints', 'complaintNotes'],
+        ['intermissions', 'intermissionNotes']
+    ]) {
+        remoteSection(
+            group,
+            overviewLabel(label),
+            `${base}/${section}?credentialKey=${encodeURIComponent(customer.credentialKey)}`,
+            api
+        );
     }
 }
 

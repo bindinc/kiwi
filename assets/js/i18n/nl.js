@@ -64,6 +64,8 @@ const nl = {
         "noRolesFound": "Geen rollen gevonden in het token."
     },
     "overview": {
+        "firstPeriod": "Eerste periode",
+        "followupPeriod": "Vervolgperiode",
         "bank": "Bankrekening",
         "publications": "Abonnementen en lidmaatschappen",
         "history": "Wijzigingen en geschiedenis",

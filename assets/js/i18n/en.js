@@ -64,6 +64,8 @@ const en = {
         "noRolesFound": "No roles found in the token."
     },
     "overview": {
+        "firstPeriod": "Initial period",
+        "followupPeriod": "Follow-up period",
         "bank": "Bank account",
         "publications": "Subscriptions and memberships",
         "history": "Changes and history",

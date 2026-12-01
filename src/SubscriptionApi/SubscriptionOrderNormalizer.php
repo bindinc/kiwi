@@ -110,6 +110,7 @@ final class SubscriptionOrderNormalizer
             'payer' => $isOwnAccount ? 'self' : $payerNumber,
             'conversionType' => $item['conversion']['conversionType']['name'] ?? null,
             'conversionDate' => $this->normalizeDateString($item['conversion']['conversionDate'] ?? null),
+            'sequelOrderId' => $this->normalizeNullableString($order['linkedOrders']['sequel']['id'] ?? null),
             'historyOrderId' => $this->normalizeNullableString($order['rId'] ?? null),
         ];
     }
