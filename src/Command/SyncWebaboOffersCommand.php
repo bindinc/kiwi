@@ -46,14 +46,12 @@ final class SyncWebaboOffersCommand extends Command
         }
 
         try {
-            $result = $this->preview
-                ? $this->connection->transactional(function (Connection $connection) use ($io): array {
-                    // Manual and scheduled syncs can overlap across Preview replicas.
-                    $connection->executeQuery("SELECT pg_advisory_xact_lock(hashtext('webabo_offers_preview_cache'))");
+            $result = $this->connection->transactional(function (Connection $connection) use ($io): array {
+                $cache = $this->preview ? 'webabo_offers_preview_cache' : 'webabo_offers_cache';
+                $connection->executeQuery('SELECT pg_advisory_xact_lock(hashtext(?))', [$cache]);
 
-                    return $this->synchronize($io);
-                })
-                : $this->synchronize($io);
+                return $this->synchronize($io);
+            });
         } catch (\RuntimeException $exception) {
             $io->error($exception->getMessage());
 

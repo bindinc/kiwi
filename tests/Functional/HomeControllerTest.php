@@ -88,6 +88,35 @@ final class HomeControllerTest extends WebTestCase
         }
     }
 
+    /** @dataProvider deploymentRealms */
+    public function testViewerSeesDeploymentEnvironmentNextToVersion(string $environment): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'kiwi-header-profile');
+        $previous = getenv('KIWI_CLIENT_SECRETS_PATH');
+        file_put_contents($path, json_encode(['hup' => [
+            'hup_oidc_token' => 'https://auth.example.test/realms/'.strtoupper($environment).'/protocol/openid-connect/token',
+        ]], JSON_THROW_ON_ERROR));
+        putenv('KIWI_CLIENT_SECRETS_PATH='.$path);
+        try {
+            $viewer = $this->createAuthenticatedClient(['bink8s.app.kiwi.view']);
+            $page = $viewer->request('GET', '/');
+            self::assertSame($environment, $page->filter('.header-version #abelEnvironment')->text());
+            $viewer->request('GET', '/api/v1/abel-environments');
+            self::assertResponseIsSuccessful();
+            self::assertSame(['personal' => $environment], json_decode($viewer->getResponse()->getContent(), true));
+        } finally {
+            unlink($path);
+            putenv(false === $previous ? 'KIWI_CLIENT_SECRETS_PATH' : 'KIWI_CLIENT_SECRETS_PATH='.$previous);
+        }
+    }
+
+    public static function deploymentRealms(): iterable
+    {
+        foreach (['AbelO', 'AbelT', 'AbelK', 'AbelP'] as $name) {
+            yield $name => [$name];
+        }
+    }
+
     public static function applicationRoles(): iterable
     {
         foreach (['/kiwi', '/kiwi-preview'] as $prefix) {

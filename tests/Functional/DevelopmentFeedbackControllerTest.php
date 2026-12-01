@@ -79,6 +79,26 @@ final class DevelopmentFeedbackControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testAbelRoutingRequiresAdminAndRejectsUnknownEnvironments(): void
+    {
+        $path = '/api/v1/settings/abel';
+        $supervisor = $this->createAuthenticatedClient(['bink8s.app.kiwi.supervisor']);
+        $supervisor->request('GET', $path);
+        self::assertResponseStatusCodeSame(403);
+        $supervisor->jsonRequest('PUT', $path, ['personal' => 'AbelO', 'global' => 'AbelT']);
+        self::assertResponseStatusCodeSame(403);
+
+        self::ensureKernelShutdown();
+        $admin = $this->createAuthenticatedClient(['bink8s.app.kiwi.admin']);
+        $admin->request('GET', $path);
+        self::assertResponseIsSuccessful();
+        $original = json_decode($admin->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $admin->jsonRequest('PUT', $path, ['personal' => 'unknown', 'global' => 'AbelT']);
+        self::assertResponseStatusCodeSame(400);
+        $admin->request('GET', $path);
+        self::assertSame($original, json_decode($admin->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR));
+    }
+
     public function testAdministratorCanUpdateGlobalFeedbackAndTeamsSettings(): void
     {
         $client = $this->createAuthenticatedClient(['bink8s.app.kiwi.admin']);

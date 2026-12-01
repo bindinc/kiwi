@@ -894,7 +894,7 @@ const nl = {
         "button": {
             "title": "Contextuele feedback",
             "label": "Feedback",
-            "settingsTitle": "Feedbackinstellingen"
+            "settingsTitle": "Instellingen"
         },
         "picker": {
             "selectTarget": "Selecteer een element of sleep een screenshotgebied",
@@ -980,7 +980,14 @@ const nl = {
         "settings": {
             "loading": "Instellingen laden…",
             "retry": "Opnieuw proberen",
-            "title": "Feedbackinstellingen",
+            "back": "Terug naar categorieën",
+            "personal": "Persoonlijke API-aanroepen",
+            "global": "Globale API-aanroepen",
+            "noWebabo": "AbelO heeft geen WebAbo-catalogus. Werfsleutels, verkoopkanalen en startdatums zijn bij deze keuze niet beschikbaar.",
+            "personalHint": "Klantgegevens opzoeken en mutaties namens een medewerker.",
+            "globalHint": "Gedeelde catalogus, waaronder werfsleutels, verkoopkanalen en startdatums.",
+            "deployment": "Omgevingsstandaard",
+            "title": "Instellingen",
             "subtitle": "Contextuele feedback en Microsoft Teams-koppeling",
             "feedbackButton": "Feedbackknop",
             "enabled": "Ingeschakeld voor toegestane Kiwi-rollen",
@@ -1010,6 +1017,7 @@ const nl = {
             "saveFailed": "De feedbackinstellingen konden niet worden opgeslagen."
         },
         "apiErrors": {
+            "abel_setup_unavailable": "De gekozen Abel-omgeving is niet beschikbaar. Controleer de API-configuratie en de beschikbaarheid van de catalogus.",
             "invalid_payload": "De feedbackgegevens zijn ongeldig.",
             "invalid_screenshot": "De screenshot is ongeldig.",
             "screenshot_too_large": "De screenshot is te groot.",

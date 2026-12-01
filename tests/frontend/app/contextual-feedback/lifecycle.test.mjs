@@ -493,14 +493,14 @@ async function retainedSettingsFollowTheAppLanguageWithoutLosingEdits() {
         const configured = form.querySelector('[data-webhook-configured]');
         const placeholder = form.querySelector('[name="webhookUrl"]');
         const englishPlaceholder = placeholder.getAttribute('placeholder');
-        assert.equal(title.textContent, 'Feedback settings');
+        assert.equal(title.textContent, 'Settings');
         draft.value = 'https://retained.example.test';
         enabled.checked = false;
 
         await modal.emit('cancel');
         setAppLocale('nl');
         await button.emit('click');
-        assert.equal(title.textContent, 'Feedbackinstellingen');
+        assert.equal(title.textContent, 'Instellingen');
         assert.equal(closeButton.getAttribute('aria-label'), 'Sluiten');
         assert.equal(save.textContent, 'Opslaan');
         assert.match(roles.textContent, /^Toegestane rollen:/);
@@ -518,7 +518,7 @@ async function retainedSettingsFollowTheAppLanguageWithoutLosingEdits() {
         await button.emit('click');
         assert.equal(settingsFor(documentRef), modal);
         assert.equal(modal.querySelector('form'), form);
-        assert.equal(title.textContent, 'Feedback settings');
+        assert.equal(title.textContent, 'Settings');
         assert.equal(closeButton.getAttribute('aria-label'), 'Close');
         assert.equal(save.textContent, 'Save');
         assert.match(roles.textContent, /^Allowed roles:/);

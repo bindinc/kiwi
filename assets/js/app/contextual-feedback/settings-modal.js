@@ -5,7 +5,23 @@ import { showFeedbackModal, hideFeedbackModal, syncFeedbackModalState } from './
 
 const settingsByDocument = new WeakMap();
 
+function showEnvironments(header, environments) {
+    if (!header || !environments) return;
+    header.textContent = environments.personal ?? '—';
+}
+
 export function initContextualFeedbackSettings({ documentRef = document } = {}) {
+    const header = documentRef.getElementById('abelEnvironment');
+    if (header) {
+        documentRef.addEventListener('visibilitychange', async () => {
+            if (documentRef.visibilityState !== 'visible') return;
+            try {
+                showEnvironments(header, await fetchSettings(header.dataset.url));
+            } catch {
+                // Keep the last confirmed environments while the tab reconnects.
+            }
+        });
+    }
     const button = documentRef.getElementById('contextualFeedbackSettingsButton');
     if (!button) {
         return null;
@@ -32,10 +48,11 @@ async function openSettingsModal({ button, documentRef }) {
         await retained.load();
         return;
     }
-    const modal = renderSettingsModal(documentRef);
+    const modal = renderSettingsModal(documentRef, button.dataset.abelSettingsUrl);
     const session = wireSettingsModal({
         modal,
         settingsUrl,
+        abelUrl: button.dataset.abelSettingsUrl,
         documentRef,
         opener,
         onClose() {
@@ -61,32 +78,105 @@ async function fetchSettings(settingsUrl) {
     return payload;
 }
 
-function renderSettingsModal(documentRef) {
+function label(key) {
+    return `<span data-i18n="contextualFeedback.settings.${key}">${escapeHtml(feedbackText('settings.' + key))}</span>`;
+}
+
+function saveButton(disabled = false) {
+    return `<button class="btn btn-primary settings-save" type="submit"${disabled ? ' disabled' : ''}>${interfaceIcon('check')}${label('save')}</button>`;
+}
+
+function settingsShell(content, hasAdmin) {
+    return `<div class="contextual-feedback-settings-panel">
+        <header class="contextual-feedback-panel-header">
+            <h2 id="contextualFeedbackSettingsTitle" data-i18n="contextualFeedback.settings.title">${escapeHtml(feedbackText('settings.title'))}</h2>
+            <button type="button" class="contextual-feedback-close" data-feedback-settings-close data-i18n-aria-label="contextualFeedback.dialog.close" aria-label="${escapeHtml(feedbackText('dialog.close'))}">${interfaceIcon('close')}</button>
+        </header>
+        <div class="settings-columns">
+            <nav class="settings-categories" aria-labelledby="contextualFeedbackSettingsTitle">
+                <button type="button" data-category="feedback" aria-current="true">Feedback</button>
+                ${hasAdmin ? '<button type="button" data-category="admin">Admin</button>' : ''}
+            </nav>
+            <div class="settings-detail">
+                <button type="button" class="settings-back" data-category-back>${label('back')}</button>
+                <div data-pane="feedback">${content}</div>
+                ${hasAdmin ? `<div data-pane="admin" hidden><h3>Admin</h3>
+                    <form class="contextual-feedback-settings-form" data-admin-form>
+                        ${['personal', 'global'].map(scope => `<label>${label(scope)}
+                            <select name="${scope}" required disabled>
+                                <option value="default" data-i18n="contextualFeedback.settings.deployment">${escapeHtml(feedbackText('settings.deployment'))}</option>
+                                <option>AbelT</option><option>AbelO</option>
+                            </select>
+                            <small>${label(scope + 'Hint')}</small></label>`).join('')}
+                        <p data-catalog-warning hidden>${label('noWebabo')}</p>
+                        <footer class="settings-actions">
+                            <p role="status" data-admin-status></p>
+                            ${saveButton(true)}
+                        </footer>
+                        <button type="button" data-admin-retry hidden>${label('retry')}</button>
+                    </form></div>` : ''}
+            </div>
+        </div></div>`;
+}
+
+function renderSettingsModal(documentRef, abelUrl) {
     const modal = documentRef.createElement('dialog');
     modal.className = 'contextual-feedback-settings-modal';
     modal.dataset.feedbackIgnore = 'true';
     modal.setAttribute('aria-labelledby', 'contextualFeedbackSettingsTitle');
-    modal.innerHTML = `
-        <div class="contextual-feedback-settings-panel">
-            <header class="contextual-feedback-panel-header">
-                <h2 id="contextualFeedbackSettingsTitle" data-i18n="contextualFeedback.settings.title">${escapeHtml(feedbackText('settings.title'))}</h2>
-                <button type="button" class="contextual-feedback-close" data-feedback-settings-close data-i18n-aria-label="contextualFeedback.dialog.close" aria-label="${escapeHtml(feedbackText('dialog.close'))}">${interfaceIcon('close')}</button>
-            </header>
-            <div class="contextual-feedback-settings-form">
-                <p data-feedback-settings-load-status role="status">${escapeHtml(feedbackText('settings.loading'))}</p>
-                <p data-feedback-settings-load-error class="contextual-feedback-error" role="alert" data-feedback-sensitive="opaque-text"></p>
-                <button type="button" data-feedback-settings-retry data-i18n="contextualFeedback.settings.retry" hidden>${escapeHtml(feedbackText('settings.retry'))}</button>
-            </div>
-        </div>`;
+    modal.innerHTML = settingsShell(`
+        <p data-feedback-settings-load-status role="status"></p>
+        <p data-feedback-settings-load-error role="alert"></p>
+        <button type="button" data-feedback-settings-retry hidden>${label('retry')}</button>`, Boolean(abelUrl));
     documentRef.body.append(modal);
     return modal;
 }
 
-function wireSettingsModal({ modal, settingsUrl, documentRef, opener, onClose }) {
+function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, onClose }) {
     let disposed = false;
     let loading = false;
     let loaded = false;
     let saving = false;
+    let adminLoaded = false;
+    let adminBusy = false;
+
+    async function updateAdmin(payload) {
+        if (adminBusy) return;
+        adminBusy = true;
+        const form = modal.querySelector('[data-admin-form]');
+        const controls = form.querySelectorAll('select, button[type="submit"]');
+        const status = form.querySelector('[data-admin-status]');
+        const retry = form.querySelector('[data-admin-retry]');
+        retry.hidden = true;
+        for (const control of controls) control.disabled = true;
+        setSettingsStatus(status, payload ? 'settings.saving' : 'settings.loading');
+        try {
+            const values = payload ? await saveSettings(abelUrl, payload) : await fetchSettings(abelUrl);
+            if (!isCurrent()) return;
+            for (const scope of ['personal', 'global']) form.elements[scope].value = values[scope];
+            showEnvironments(documentRef.getElementById('abelEnvironment'), values.effective);
+            form.querySelector('[data-catalog-warning]').hidden = values.effective?.global !== 'AbelO';
+            adminLoaded = true;
+            setSettingsStatus(status, payload ? 'settings.saved' : null);
+        } catch (error) {
+            if (!isCurrent()) return;
+            setSettingsStatus(status, null);
+            status.textContent = error.message;
+            retry.hidden = adminLoaded;
+        } finally {
+            adminBusy = false;
+            for (const control of controls) control.disabled = !adminLoaded;
+        }
+    }
+
+    function selectCategory(name, detail) {
+        modal.dataset.detail = detail ? 'open' : 'closed';
+        for (const pane of modal.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== name;
+        for (const item of modal.querySelectorAll('[data-category]')) {
+            item.setAttribute('aria-current', String(item.dataset.category === name));
+        }
+        if (name === 'admin' && !adminLoaded) void updateAdmin();
+    }
     let returnFocus = opener;
     const session = { show, load };
     settingsByDocument.set(documentRef, session);
@@ -103,7 +193,9 @@ function wireSettingsModal({ modal, settingsUrl, documentRef, opener, onClose })
             roles.textContent = feedbackText('settings.allowedRoles', { roles: roles.dataset.feedbackSettingsAllowedRoles });
         }
         showFeedbackModal(modal);
-        modal.querySelector('input')?.focus();
+        adminLoaded = false;
+        selectCategory('feedback', false);
+        modal.querySelector('[data-category]')?.focus();
     }
     function close() {
         if (!isCurrent()) return;
@@ -123,7 +215,23 @@ function wireSettingsModal({ modal, settingsUrl, documentRef, opener, onClose })
         modal.remove();
         syncFeedbackModalState(documentRef);
     }
+    modal.addEventListener('change', event => {
+        if (event.target.matches?.('[data-admin-form] [name="global"]')) {
+            modal.querySelector('[data-catalog-warning]').hidden = event.target.value !== 'AbelO';
+        }
+    });
     modal.addEventListener('click', (event) => {
+        const category = event.target.closest?.('[data-category]');
+        if (category) {
+            selectCategory(category.dataset.category, true);
+            const back = modal.querySelector('[data-category-back]');
+            if (back.getClientRects().length) back.focus();
+        }
+        if (event.target.closest?.('[data-category-back]')) {
+            modal.dataset.detail = 'closed';
+            modal.querySelector('[aria-current="true"]')?.focus();
+        }
+        if (event.target.closest?.('[data-admin-retry]')) void updateAdmin();
         if (event.target === modal || event.target.closest?.('[data-feedback-settings-close]')) close();
         if (event.target.closest?.('[data-feedback-settings-retry]')) void load();
     });
@@ -145,9 +253,9 @@ function wireSettingsModal({ modal, settingsUrl, documentRef, opener, onClose })
         try {
             const settings = await fetchSettings(settingsUrl);
             if (!isCurrent()) return;
-            modal.innerHTML = buildFeedbackSettingsHtml(settings);
+            modal.querySelector('[data-pane="feedback"]').innerHTML = feedbackForm(settings);
             loaded = true;
-            if (modal.open) modal.querySelector('input')?.focus();
+
         } catch (error) {
             if (!isCurrent()) return;
             setSettingsStatus(status, null);
@@ -162,6 +270,11 @@ function wireSettingsModal({ modal, settingsUrl, documentRef, opener, onClose })
     }
 
     modal.addEventListener('submit', async (event) => {
+        if (abelUrl && event.target === modal.querySelector('[data-admin-form]')) {
+            event.preventDefault();
+            if (adminLoaded) await updateAdmin(Object.fromEntries(new FormData(event.target)));
+            return;
+        }
         const form = modal.querySelector('[data-feedback-settings-form]');
         if (event.target !== form) return;
         event.preventDefault();
@@ -248,21 +361,17 @@ function buildSettingsPayload(form) {
 }
 
 export function buildFeedbackSettingsHtml(settings) {
+    return settingsShell(feedbackForm(settings), false);
+}
+
+function feedbackForm(settings) {
     const webhookPlaceholderKey = settings.teamsWebhookConfigured ? 'settings.keepWebhookPlaceholder' : 'settings.webhookPlaceholder';
     const originalWebhookPlaceholderKey = settings.originalDataWebhookConfigured ? 'settings.keepOriginalWebhookPlaceholder' : 'settings.originalWebhookPlaceholder';
     const webhookStatusKey = configuredStatusKey(settings.teamsWebhookConfigured);
     const originalWebhookStatusKey = configuredStatusKey(settings.originalDataWebhookConfigured);
     const roles = settings.allowedRoles.join(', ');
 
-    return `
-        <div class="contextual-feedback-settings-panel">
-            <header class="contextual-feedback-panel-header">
-                <div>
-                    <h2 id="contextualFeedbackSettingsTitle" data-i18n="contextualFeedback.settings.title">${escapeHtml(feedbackText('settings.title'))}</h2>
-                    <p data-i18n="contextualFeedback.settings.subtitle">${escapeHtml(feedbackText('settings.subtitle'))}</p>
-                </div>
-                <button type="button" class="contextual-feedback-close" data-feedback-settings-close data-i18n-aria-label="contextualFeedback.dialog.close" aria-label="${escapeHtml(feedbackText('dialog.close'))}">${interfaceIcon('close')}</button>
-            </header>
+    return `<h3>Feedback</h3>
             <form class="contextual-feedback-settings-form" data-feedback-settings-form>
                 <section>
                     <h3 data-i18n="contextualFeedback.settings.feedbackButton">${escapeHtml(feedbackText('settings.feedbackButton'))}</h3>
@@ -322,15 +431,13 @@ export function buildFeedbackSettingsHtml(settings) {
                         </label>
                     </div>
                 </section>
-                <div class="contextual-feedback-actions">
-                    <button type="button" data-feedback-settings-close data-i18n="contextualFeedback.settings.cancel">${escapeHtml(feedbackText('settings.cancel'))}</button>
-                    <button type="submit" data-i18n="contextualFeedback.settings.save">${escapeHtml(feedbackText('settings.save'))}</button>
-                </div>
-                <p class="contextual-feedback-status" data-feedback-settings-status role="status"></p>
+                <footer class="settings-actions">
+                    <p class="contextual-feedback-status" data-feedback-settings-status role="status"></p>
+                    <button type="button" class="btn btn-secondary" data-feedback-settings-close data-i18n="contextualFeedback.settings.cancel">${escapeHtml(feedbackText('settings.cancel'))}</button>
+                    ${saveButton()}
+                </footer>
                 <p class="contextual-feedback-error" data-feedback-settings-error role="alert" data-feedback-sensitive="opaque-text"></p>
-            </form>
-        </div>
-    `;
+            </form>`;
 }
 
 function configuredStatusKey(isConfigured) {

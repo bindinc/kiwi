@@ -894,7 +894,7 @@ const en = {
         "button": {
             "title": "Contextual feedback",
             "label": "Feedback",
-            "settingsTitle": "Feedback settings"
+            "settingsTitle": "Settings"
         },
         "picker": {
             "selectTarget": "Select an element or drag a screenshot area",
@@ -980,7 +980,14 @@ const en = {
         "settings": {
             "loading": "Loading settings…",
             "retry": "Try again",
-            "title": "Feedback settings",
+            "back": "Back to categories",
+            "personal": "Personal API calls",
+            "global": "Global API calls",
+            "noWebabo": "AbelO has no WebAbo catalog. Sales codes, sales channels and start dates are unavailable for this selection.",
+            "personalHint": "Customer lookups and changes made on behalf of an employee.",
+            "globalHint": "Shared catalog, including sales codes, channels and start dates.",
+            "deployment": "Deployment default",
+            "title": "Settings",
             "subtitle": "Contextual feedback and Microsoft Teams connector",
             "feedbackButton": "Feedback button",
             "enabled": "Enabled for allowed Kiwi roles",
@@ -1010,6 +1017,7 @@ const en = {
             "saveFailed": "Could not save feedback settings."
         },
         "apiErrors": {
+            "abel_setup_unavailable": "The selected Abel setup is unavailable. Check its API configuration and catalog availability.",
             "invalid_payload": "The feedback data is invalid.",
             "invalid_screenshot": "The screenshot is invalid.",
             "screenshot_too_large": "The screenshot is too large.",

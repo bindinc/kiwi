@@ -262,7 +262,7 @@ async function assertFeedbackSettingsLocale(page) {
     await page.waitForSelector('.contextual-feedback-settings-modal', { state: 'visible', timeout: 10000 });
 
     const settingsText = await page.locator('.contextual-feedback-settings-modal').innerText();
-    for (const expectedText of ['Feedbackinstellingen', 'Feedbackknop', 'Microsoft Teams-koppeling', 'Opslaan']) {
+    for (const expectedText of ['Instellingen', 'Feedbackknop', 'Microsoft Teams-koppeling', 'Opslaan']) {
         if (!settingsText.includes(expectedText)) {
             throw new Error(`Dutch feedback settings translation is missing: ${expectedText}`);
         }

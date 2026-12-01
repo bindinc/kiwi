@@ -166,6 +166,21 @@ as `hup`:
   until their planned move to the AbelO PPA Subscription API in January 2027.
   Keep credential keys and mandant mappings consistent between the sections.
 
+Administrators can change each track’s routing in **Settings → Admin**.
+Personal calls use PPA for customer data and mutations. Global calls use
+WebAbo for the catalog. AbelO selects `hup_preview` and AbelT selects
+`hup_preview_offers`. Their PPA defaults are
+`https://ppa-rest-api-dev.bindinc.nl/subscription` (AbelO) and
+`https://ppa-rest-api-tst.bindinc.nl/subscription` (AbelT).
+AbelO has no WebAbo. Selecting it for global calls clears the track’s offer
+cache and makes catalog operations unavailable. Switching back to AbelT
+refreshes the catalog before committing the change. A failed refresh rolls
+back the switch. The header displays only the effective personal REST environment.
+For a deployment default, Kiwi reads the Abel realm from the configured token
+URL. Set `hup.environment` to AbelO, AbelT, AbelK or AbelP when using a
+custom realm name. Deferred changes include the
+selected personal profile in their outbox contract.
+
 Run `app:webabo:sync-offers --preview` on the Preview deployment. Preview reads
 and synchronizes `webabo_offers_preview_cache` and records the upstream host
 in each cached offer's raw payload. Keep the unqualified sync command on the
