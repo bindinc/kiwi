@@ -2226,6 +2226,21 @@ select option {
 .record-timeline-details dt { color: var(--text-muted); }
 .record-timeline-details dd { margin: 0; }
 
+.record-timeline-consolidated { padding: 0 var(--space-1); }
+.record-timeline-consolidated .record-timeline-event {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+}
+.record-timeline-consolidated .record-timeline-date { padding: var(--space-3) 0 0 var(--space-4); }
+.record-timeline-consolidated .record-timeline-event-body { padding-block-start: var(--space-1); }
+.record-timeline-consolidated .record-timeline-event-body::before { inset-block-start: calc(var(--space-1) + 0.35em); }
+.record-timeline-consolidated .record-timeline-details summary {
+    cursor: pointer;
+    min-block-size: 24px;
+    color: var(--action);
+    font-size: var(--font-size-label);
+}
+
 @media (max-width: 36rem) {
     .record-timeline-event {
         grid-template-columns: minmax(0, 1fr);

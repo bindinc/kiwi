@@ -8,6 +8,11 @@ export function historyDate(value) {
     return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:$|T| )/.test(value) ? value.slice(0, 10) : '';
 }
 
+function boundedEnd(entryEnd, orderEnd) {
+    const end = historyDate(entryEnd);
+    return orderEnd && (!end || orderEnd < end) ? orderEnd : end;
+}
+
 export function historySources(periods, customer, personsUrl) {
     return periods.filter((order) => order.historyOrderId).flatMap((order) => {
         const base = `${personsUrl}/${encodeURIComponent(customer.personId)}/orders/${encodeURIComponent(order.historyOrderId)}`;
@@ -23,15 +28,51 @@ export function historySources(periods, customer, personsUrl) {
     });
 }
 
-export async function loadHistorySource(source, api, isCurrent) {
-    // The section endpoints do not guarantee chronological ordering across pages.
-    while (!source.done && isCurrent()) {
-        const result = await api.get(`${source.url}&page=${source.nextPage}`);
-        if (!isCurrent()) return;
-        source.entries.push(...result.items);
-        source.nextPage++;
-        source.done = !result.hasMore;
+export function createHistoryLoader(api, isCurrent, onUpdate) {
+    const queue = [];
+    let inFlight = 0;
+    const concurrency = 4;
+
+    function pump() {
+        while (isCurrent() && inFlight < concurrency && queue.length) {
+            void readPage(queue.shift());
+        }
     }
+
+    async function readPage(source) {
+        inFlight++;
+        try {
+            const result = await api.get(`${source.url}&page=${source.nextPage}`);
+            if (!isCurrent()) return;
+            source.entries.push(...result.items);
+            source.nextPage++;
+            source.done = !result.hasMore;
+            if (!source.done) queue.push(source);
+        } catch {
+            source.failed = true;
+        } finally {
+            inFlight--;
+            source.pending = !source.done && !source.failed;
+            if (isCurrent()) {
+                onUpdate();
+                pump();
+            }
+        }
+    }
+
+    return {
+        load(sources) {
+            if (!isCurrent()) return;
+            for (const source of sources) {
+                if (source.pending || source.done) continue;
+                source.failed = false;
+                source.pending = true;
+                queue.push(source);
+            }
+            onUpdate();
+            pump();
+        }
+    };
 }
 
 export function historyTerms(entry, label) {
@@ -48,6 +89,11 @@ export function historyTerms(entry, label) {
     };
 }
 
+function comparableTerms(terms) {
+    const { defaultCommitment, orderCommitment, ...shared } = terms;
+    return { ...shared, historyCommitment: orderCommitment || defaultCommitment };
+}
+
 function revisionEvents(source, currentRevision, today, label) {
     const ordered = source.entries.slice().sort((a, b) => compareText(historyDate(a.start), historyDate(b.start)));
     return ordered.flatMap((entry, index) => {
@@ -56,13 +102,15 @@ function revisionEvents(source, currentRevision, today, label) {
         const previousStart = historyDate(previous?.start);
         const terms = historyTerms(entry, label);
         const canCompare = source.done && previousStart && start > previousStart;
-        const previousTerms = canCompare ? historyTerms(previous, label) : {};
-        const changes = Object.entries(terms)
+        const previousTerms = canCompare ? comparableTerms(historyTerms(previous, label)) : {};
+        const changes = Object.entries(comparableTerms(terms))
             .filter(([key, after]) => after && previousTerms[key] && after !== previousTerms[key])
             .map(([key, after]) => ({ key, before: previousTerms[key], after }));
         if (entry === currentRevision && !changes.length) return [];
+        const orderEnd = historyDate(source.order.endDate);
+        const displayEntry = start <= orderEnd ? { ...entry, end: boundedEnd(entry.end, orderEnd) } : entry;
         return [{
-            order: source.order, entry, terms, changes, start,
+            order: source.order, entry: displayEntry, terms, changes, start,
             kind: changes.length ? 'historyChange' : 'historyPeriod',
             future: start > today
         }];
@@ -70,17 +118,20 @@ function revisionEvents(source, currentRevision, today, label) {
 }
 
 export function subscriptionHistory(periods, activeOrder, sources, today, label) {
-    const activeRevisions = sources.find((source) => source.order === activeOrder && source.section === 'revisions');
+    const activeRevisions = sources.find((source) => source.done && source.order === activeOrder && source.section === 'revisions');
+    const orderStart = historyDate(activeOrder?.periodStartDate ?? activeOrder?.startDate);
+    const orderEnd = historyDate(activeOrder?.endDate);
     const currentRevision = activeRevisions?.entries.filter(({ start, end }) => {
         const begins = historyDate(start);
         const ends = historyDate(end);
         return begins && begins <= today && (!ends || ends >= today);
     }).sort((a, b) => compareText(historyDate(b.start), historyDate(a.start)))[0];
-    const current = currentRevision || (activeOrder && {
-        ...activeOrder,
-        start: activeOrder.periodStartDate ?? activeOrder.startDate,
-        end: activeOrder.endDate
-    });
+    const revisionStart = historyDate(currentRevision?.start);
+    const current = activeOrder && {
+        ...(currentRevision || activeOrder),
+        start: revisionStart > orderStart ? revisionStart : orderStart,
+        end: boundedEnd(currentRevision?.end, orderEnd)
+    };
 
     const events = sources.flatMap((source) => {
         if (source.section === 'revisions') return revisionEvents(source, currentRevision, today, label);

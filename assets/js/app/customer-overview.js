@@ -1,7 +1,7 @@
 import { orderDescriptions } from './order-descriptions.js';
 import { subscriptionPeriods } from './subscription-periods.js';
 import {
-    historyDate, historyPageSize, historySources, historyTerms, loadHistorySource, subscriptionHistory
+    createHistoryLoader, historyDate, historyPageSize, historySources, historyTerms, subscriptionHistory
 } from './subscription-history.js';
 import nl from '../i18n/nl.js';
 import { escapeText, iconLabel } from './interface-icons.js';
@@ -285,18 +285,23 @@ function timelineCurrent(entry) {
     return summary;
 }
 
-function timelineEvent(event, linked) {
+function timelineEvent(event, showOrder, consolidated) {
     const row = historyText('li', null, 'record-timeline-event');
     const day = historyText(event.start ? 'time' : 'span', date(event.start), 'record-timeline-date');
     if (event.start) day.dateTime = event.start;
     const body = historyText('div', null, 'record-timeline-event-body');
     const category = historyText('div', overviewLabel(event.kind), 'record-timeline-kind');
     if (event.future) category.append(' · ', overviewLabel('future'));
-    if (linked) {
-        const orderNumber = event.order.orderNumber || event.order.id;
-        if (orderNumber) category.append(' · ' + overviewLabel('historyOrder') + ' ', historyText('span', orderNumber, '', 'id'));
-    }
     body.append(category);
+    if (showOrder || consolidated) {
+        const reference = historyText('p', consolidated ? publicationName(event.order) : '', 'record-timeline-meta');
+        const orderNumber = event.order.orderNumber || event.order.id;
+        if (orderNumber) {
+            if (consolidated) reference.append(' · ');
+            reference.append(overviewLabel('historyOrder') + ' ', historyText('span', orderNumber, '', 'id'));
+        }
+        if (reference.textContent) body.append(reference);
+    }
     if (event.terms) {
         for (const change of event.changes) {
             const changeLabel = overviewLabel(change.key) + ' · ' + change.before + ' → ' + change.after;
@@ -321,16 +326,12 @@ function timelineEvent(event, linked) {
     return row;
 }
 
-function renderOrderTimeline(group, periods, activeOrder, customer, personsUrl, api, today) {
-    const sources = historySources(periods, customer, personsUrl);
-    const linked = periods.length > 1;
-    const wrapper = historyText('div', null, 'record-timeline');
+function mountTimeline(parent, periods, activeOrder, sources, loader, today, { consolidated = false, missing = false } = {}) {
+    const wrapper = historyText('div', null, consolidated ? 'record-timeline record-timeline-consolidated' : 'record-timeline');
     const currentRegion = element('div');
-    const heading = historyText('h4', overviewLabel('historyTimeline'), 'record-timeline-heading');
+    if (!consolidated) wrapper.append(currentRegion, historyText('h4', overviewLabel('historyTimeline'), 'record-timeline-heading'));
     const message = historyText('p', '', 'record-timeline-message');
     message.setAttribute('role', 'status');
-    const loadingMessage = historyText('p', overviewLabel('loading'), 'record-timeline-message');
-    loadingMessage.hidden = true;
     const list = historyText('ol', null, 'record-timeline-list');
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', overviewLabel('historyNewestFirst'));
@@ -338,58 +339,67 @@ function renderOrderTimeline(group, periods, activeOrder, customer, personsUrl, 
     const more = historyText('button', overviewLabel('historyLoadOlder'), 'btn btn-small btn-secondary');
     retry.type = more.type = 'button';
     more.hidden = retry.hidden = true;
-    wrapper.append(currentRegion, heading, loadingMessage, message, retry, list, more);
-    group.append(wrapper);
+    wrapper.append(message, retry, list, more);
+    parent.append(wrapper);
 
     let events = [];
     let shown = 0;
-    let loading = false;
-    let started = false;
+    let previewed = false;
+    let settled = false;
+    let lastSettledState;
 
     function showNextPage({ moveFocus = false, size = historyPageSize } = {}) {
-        const rows = events.slice(shown, shown + size).map((event) => timelineEvent(event, linked));
+        const rows = events.slice(shown, shown + size).map((event) => timelineEvent(event, periods.length > 1, consolidated));
         list.append(...rows);
         shown += rows.length;
-        more.hidden = shown >= events.length;
+        more.hidden = !settled || shown >= events.length;
         if (moveFocus && rows.length) {
             rows[0].tabIndex = -1;
             rows[0].focus();
         }
     }
 
-    async function load() {
-        if (loading || !group.isConnected) return;
-        started = loading = true;
-        retry.disabled = true;
-        loadingMessage.hidden = false;
-        list.setAttribute('aria-busy', 'true');
-        await Promise.allSettled(sources.map((source) => loadHistorySource(source, api, () => group.isConnected)));
-        if (!group.isConnected) return;
-        loading = false;
-        loadingMessage.hidden = true;
-        list.removeAttribute('aria-busy');
-        retry.disabled = false;
-        const incomplete = sources.some((source) => !source.done);
-        const missing = periods.some((period) => !period.historyOrderId);
-        const history = subscriptionHistory(periods, activeOrder, sources, today, overviewLabel);
-        events = history.events;
-        currentRegion.replaceChildren(...(history.current ? [timelineCurrent(history.current)] : []));
-        retry.hidden = !incomplete;
-        message.textContent = incomplete || missing
-            ? overviewLabel(events.length ? 'historyPartial' : 'unavailableHistory')
-            : events.length ? '' : overviewLabel('noneRecorded');
-
+    function replaceEvents(history) {
+        const insideList = list.contains(document.activeElement);
         const size = Math.max(shown, historyPageSize);
+        currentRegion.replaceChildren(...(history.current ? [timelineCurrent(history.current)] : []));
+        events = history.events;
         shown = 0;
         list.replaceChildren();
-        showNextPage({ size });
+        showNextPage({ size, moveFocus: insideList });
     }
 
-    retry.addEventListener('click', load);
+    function update() {
+        if (!consolidated && !parent.open) return;
+        const loading = sources.some((source) => source.pending);
+        if (loading && previewed) {
+            settled = false;
+            retry.hidden = more.hidden = true;
+            message.textContent = overviewLabel('historyProvisional');
+            return;
+        }
+        const sourceState = sources.map(({ nextPage, failed }) => `${nextPage}:${Boolean(failed)}`).join(',');
+        if (!loading && settled && lastSettledState === sourceState) return;
+        const failed = sources.some((source) => source.failed);
+        const history = subscriptionHistory(periods, activeOrder, sources, today, overviewLabel);
+        settled = !loading;
+        if (settled) lastSettledState = sourceState;
+        previewed ||= sources.some((source) => source.entries.length > 0);
+        if (loading) {
+            message.textContent = overviewLabel(previewed ? 'historyProvisional' : 'loading');
+        } else if (failed || missing || periods.some((period) => !period.historyOrderId)) {
+            message.textContent = overviewLabel(history.events.length ? 'historyPartial' : 'unavailableHistory');
+        } else {
+            message.textContent = history.events.length ? '' : overviewLabel('noneRecorded');
+        }
+        retry.hidden = loading || !failed;
+        replaceEvents(history);
+    }
+
+    retry.addEventListener('click', () => loader.load(sources.filter((source) => source.failed)));
     more.addEventListener('click', () => showNextPage({ moveFocus: true }));
-    group.addEventListener('toggle', () => {
-        if (group.open && !started) void load();
-    });
+    if (!consolidated) parent.addEventListener('toggle', update);
+    return { wrapper, update };
 }
 
 function renderHistory(customer, personsUrl, api) {
@@ -397,14 +407,22 @@ function renderHistory(customer, personsUrl, api) {
     if (!root?.replaceChildren) return;
     root.replaceChildren();
     if (customer.sourceSystem !== 'subscription-api') return localHistory(root, customer);
+    const sidebar = document.getElementById('contactHistory');
+    sidebar?.replaceChildren();
     const orders = customer.subscriptions || [];
     if (customer.ordersState === 'unavailable' || !orders.length) {
-        root.append(
-            element('p', overviewLabel(customer.ordersState === 'loaded' ? 'noOrderHistory' : 'unavailableHistory'))
-        );
+        const key = customer.ordersState === 'loaded' ? 'noOrderHistory' : 'unavailableHistory';
+        root.append(element('p', overviewLabel(key)));
+        sidebar?.append(element('p', overviewLabel(key)));
         return;
     }
     const today = localCalendarDate();
+    const sources = historySources(orders, customer, personsUrl);
+    const views = [];
+    let lifetime;
+    const loader = createHistoryLoader(api, () => lifetime?.isConnected, () => {
+        for (const view of views) view.update();
+    });
     for (const periods of subscriptionPeriods(orders)) {
         const lead = leadingPeriod(periods, today);
         const group = disclosure(root, publicationName(lead));
@@ -414,8 +432,19 @@ function renderHistory(customer, personsUrl, api) {
             group.firstElementChild.append(' · ', historyText('span', number, '', 'id'));
         }
         const activeOrder = publicationStatus(lead, today) === 'active' ? lead : null;
-        renderOrderTimeline(group, periods, activeOrder, customer, personsUrl, api, today);
+        const groupSources = sources.filter(({ order }) => periods.includes(order));
+        views.push(mountTimeline(group, periods, activeOrder, groupSources, loader, today));
     }
+    // Both views consume the same customer-scoped pages and retries.
+    lifetime = root.firstElementChild;
+    if (sidebar) {
+        const sidebarView = mountTimeline(sidebar, orders, null, sources, loader, today, {
+            consolidated: true, missing: customer.ordersState === 'partial'
+        });
+        lifetime = sidebarView.wrapper;
+        views.push(sidebarView);
+    }
+    loader.load(sources);
 }
 
 export { publications, renderHistory, publicationStatus };

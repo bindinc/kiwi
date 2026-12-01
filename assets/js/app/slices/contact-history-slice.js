@@ -355,10 +355,7 @@ export function displayContactHistory() {
         return;
     }
 
-    if (isSubscriptionApiCustomer(currentCustomer)) {
-        historyContainer.innerHTML = `<div class="empty-state-small"><p>${translateLabel(dependencies, 'overview.historyHint', 'Bekijk de ordergeschiedenis bij ‘Wijzigingen en geschiedenis’.')}</p></div>`;
-        return;
-    }
+    if (isSubscriptionApiCustomer(currentCustomer)) return;
 
     const contactHistory = Array.isArray(currentCustomer.contactHistory)
         ? currentCustomer.contactHistory

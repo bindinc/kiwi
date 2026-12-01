@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    historyPageSize, historySources, loadHistorySource, subscriptionHistory
+    createHistoryLoader, historyPageSize, historySources, subscriptionHistory
 } from '../../../assets/js/app/subscription-history.js';
 
 const label = (key) => key;
 const today = '2026-11-30';
+
+function readHistory(sources, api, isCurrent = () => true) {
+    return new Promise((resolve) => {
+        const loader = createHistoryLoader(api, isCurrent, () => {
+            if (sources.every((source) => !source.pending)) resolve();
+        });
+        loader.load(sources);
+    });
+}
 
 test('combines unsorted pages and linked orders before choosing the newest 50', async () => {
     const first = { historyOrderId: 'old', credentialKey: 'publisher' };
@@ -29,7 +38,7 @@ test('combines unsorted pages and linked orders before choosing the newest 50', 
         return { items: [], hasMore: false };
     };
 
-    await Promise.all(sources.map((source) => loadHistorySource(source, { get: pageFor }, () => true)));
+    await readHistory(sources, { get: pageFor });
     const { events } = subscriptionHistory(periods, null, sources, today, label);
     assert.equal(historyPageSize, 50);
     assert.equal(events.slice(0, historyPageSize).at(-1).start, '2023-01-12');
@@ -82,10 +91,11 @@ test('retries the failed page without repeating completed pages', async () => {
             return { items: [{ label: 'Second' }], hasMore: false };
         }
     };
-    await assert.rejects(loadHistorySource(source, api, () => true), /Supplier unavailable/);
+    await readHistory([source], api);
+    assert.equal(source.failed, true);
     fail = false;
-    await loadHistorySource(source, api, () => true);
-    await loadHistorySource(source, api, () => true);
+    await readHistory([source], api);
+    await readHistory([source], api);
     assert.deepEqual(urls.map((url) => url.at(-1)), ['0', '1', '1']);
     assert.deepEqual(source.entries.map(({ label }) => label), ['First', 'Second']);
 });
@@ -99,7 +109,62 @@ test('stops collecting when the timeline is detached while a request is pending'
             return { items: [{ label: 'Previous customer' }], hasMore: true };
         }
     };
-    await loadHistorySource(source, api, () => isCurrent);
+    const loader = createHistoryLoader(api, () => isCurrent, () => {});
+    loader.load([source]);
+    await new Promise(setImmediate);
     assert.deepEqual(source.entries, []);
     assert.equal(source.nextPage, 0);
+});
+
+test('publishes the first page while later pages are pending and shares requests across views', async () => {
+    const source = { url: '/history?credentialKey=publisher', nextPage: 0, entries: [], done: false };
+    const calls = [];
+    let releasePage;
+    const later = new Promise((resolve) => { releasePage = resolve; });
+    const loader = createHistoryLoader({
+        async get(url) {
+            calls.push(url);
+            if (url.endsWith('page=0')) return { items: [{ label: 'First page' }], hasMore: true };
+            return later;
+        }
+    }, () => true, () => {});
+    loader.load([source]);
+    loader.load([source]);
+    await new Promise(setImmediate);
+    assert.equal(source.pending, true);
+    assert.equal(source.done, false);
+    assert.deepEqual(source.entries, [{ label: 'First page' }]);
+    assert.deepEqual(calls.map((url) => url.at(-1)), ['0', '1']);
+
+    releasePage({ items: [{ label: 'Later page' }], hasMore: false });
+    await new Promise(setImmediate);
+    assert.equal(source.done, true);
+    assert.equal(source.entries.length, 2);
+});
+
+test('bounds the current revision by the actual order validity period', () => {
+    const order = { periodStartDate: '2024-01-01', endDate: '2026-12-31', paymentMethod: 'Bank' };
+    const revisions = {
+        order, section: 'revisions', done: true,
+        entries: [{ start: '2023-12-23', end: '2999-01-01', paymentMethod: 'Bank' }]
+    };
+    const { current } = subscriptionHistory([order], order, [revisions], today, label);
+    assert.equal(current.start, '2024-01-01');
+    assert.equal(current.end, '2026-12-31');
+});
+
+test('detects an effective commitment change from a product default to an order commitment', () => {
+    const order = {};
+    const revisions = {
+        order, section: 'revisions', done: true,
+        entries: [
+            { start: '2023-01-01', end: '2023-12-31', subscriptionType: 'DL6MND' },
+            { start: '2024-01-01', subscriptionType: 'DL6MND', commitmentCode: '12MND' }
+        ]
+    };
+    const { events } = subscriptionHistory([order], null, [revisions], today, label);
+    assert.equal(events[0].kind, 'historyChange');
+    assert.deepEqual(events[0].changes, [{ key: 'historyCommitment', before: '18 months', after: '12 months' }]);
+    assert.equal(events[0].terms.orderCommitment, '12 months');
+    assert.equal(events[1].terms.defaultCommitment, '18 months');
 });
