@@ -350,7 +350,7 @@ function mountTimeline(parent, periods, activeOrder, sources, loader, today, { c
     const more = historyText('button', overviewLabel('historyLoadOlder'), 'btn btn-small btn-secondary');
     retry.type = scan.type = more.type = 'button';
     more.hidden = scan.hidden = retry.hidden = true;
-    wrapper.append(message, retry, list, scan, more);
+    wrapper.append(message, retry, scan, list, more);
     parent.append(wrapper);
 
     let events = [];
