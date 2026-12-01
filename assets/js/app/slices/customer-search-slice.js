@@ -42,6 +42,7 @@ const CUSTOMER_SEARCH_MANDANT_OPTIONS = [
 ];
 
 let compatibilityExportsInstalled = false;
+const searchHistoryDocument = globalThis.performance.timeOrigin;
 let detailHistoryEntry = 0;
 let historyCustomer = null;
 
@@ -977,6 +978,10 @@ export function goToPage(page) {
     displayPaginatedResults();
 }
 
+export function getSearchGeneration() {
+    return searchState.generation;
+}
+
 export function recordSearchResultDetail(customer) {
     const history = getGlobalScope()?.history;
     if (!history || !searchState.results.length) {
@@ -987,13 +992,14 @@ export function recordSearchResultDetail(customer) {
     const generation = searchState.generation;
     detailHistoryEntry += 1;
     historyCustomer = customer;
-    const detail = { generation, detail: detailHistoryEntry };
-    if (currentEntry?.generation === generation && currentEntry.detail) {
+    const detail = { document: searchHistoryDocument, generation, detail: detailHistoryEntry };
+    // A search started from a detail can reuse its existing results/detail pair.
+    if (currentEntry?.document === searchHistoryDocument && currentEntry.detail) {
         history.replaceState({ ...history.state, kiwiCustomerSearch: detail }, '');
         return;
     }
 
-    history.replaceState({ ...history.state, kiwiCustomerSearch: { generation } }, '');
+    history.replaceState({ ...history.state, kiwiCustomerSearch: { document: searchHistoryDocument } }, '');
     history.pushState({ ...history.state, kiwiCustomerSearch: detail }, '');
 }
 
@@ -1011,11 +1017,11 @@ function showPreservedResults() {
 
 function restoreSearchHistory(event) {
     const entry = event.state?.kiwiCustomerSearch;
-    if (entry?.generation !== searchState.generation || !searchState.results.length) {
+    if (entry?.document !== searchHistoryDocument || !searchState.results.length) {
         return;
     }
 
-    if (!entry.detail || entry.detail !== detailHistoryEntry
+    if (entry.generation !== searchState.generation || entry.detail !== detailHistoryEntry
         || historyCustomer !== readLegacyCurrentCustomer()) {
         showPreservedResults();
         return;
@@ -1033,7 +1039,7 @@ export function scrollToResults() {
 
     const history = getGlobalScope()?.history;
     const entry = history?.state?.kiwiCustomerSearch;
-    if (entry?.generation === searchState.generation && entry.detail) {
+    if (entry?.document === searchHistoryDocument && entry.detail && !searchResultsAreVisible()) {
         history.back();
         return;
     }

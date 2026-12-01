@@ -594,10 +594,10 @@ export function resetCustomerWorkspace({ preserveSearch = false } = {}) {
     callDependency(dependencies, 'resetContactHistory');
 
     setElementDisplay('customerDetail', 'none');
-    setElementDisplay('welcomeMessage', 'flex');
 
     const documentRef = getDocumentRef();
     if (!preserveSearch) {
+        setElementDisplay('welcomeMessage', 'flex');
         const searchFieldIds = [
             'searchName',
             'searchPostalCode',

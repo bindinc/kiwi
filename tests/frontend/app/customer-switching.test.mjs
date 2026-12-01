@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { displaySearchResults } from '../../../assets/js/app/slices/customer-search-slice.js';
 import { configureCustomerDetailSliceDependencies, selectCustomer } from '../../../assets/js/app/slices/customer-detail-slice.js';
 import {
     __customerWorkSessionTestUtils as utils,
@@ -214,3 +215,26 @@ test('detail metadata can enrich a search reference without losing the accepted 
     await selectCustomer(2);
     assert.equal(state.customer.id, 2);
 });
+
+for (const outcome of ['resolve', 'reject']) {
+    test(`a replaced search abandons a pending detail that later ${outcome}s`, async t => {
+        const state = setup(t);
+        await selectCustomer(1);
+        const response = deferred();
+        const customer = { id: 2, personId: '2', sourceSystem: 'subscription-api', credentialKey: 'demo' };
+        displaySearchResults([customer]);
+        t.after(() => displaySearchResults([]));
+        globalThis.kiwiApi.get = () => response.promise;
+
+        const selection = selectCustomer(2, { sourceCustomer: customer, fromSearchResults: true });
+        displaySearchResults([]);
+        if (outcome === 'resolve') response.resolve(customer);
+        else response.reject(new Error('late detail failure'));
+        await selection;
+
+        assert.equal(state.customer.id, 1);
+        assert.equal(utils.customerWorkSession.getSnapshot().selectionPending, false);
+        assert.deepEqual(state.audits, []);
+        assert.deepEqual(state.toasts, []);
+    });
+}
