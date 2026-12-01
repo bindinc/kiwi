@@ -44,3 +44,38 @@ test('the four membership codes use the matching local publisher artwork', () =>
         }
     } finally { delete globalThis.kiwiAssetPaths; }
 });
+
+test('uses the Abel table for period summaries and details without mixing the payment and invoice tables', () => {
+    const first = order('01', '02', { subscriptionType: 'PROEF13ED', paymentMethod: 'ideal', invoiceFrequency: 'KD' });
+    const second = order('02', null, { subscriptionType: 'NORMAAL', paymentMethod: 'B', invoiceFrequency: 'MD' });
+    const html = publications({ subscriptions: [first, second], canEditProfile: false }, '2026-07-01');
+    assert.match(html, /Proef 13 edities autostop · Ideal · Kwartaal 13 edities/);
+    assert.match(html, /normaal doorlopend abonnement · Bank · Maand Doorlopend/);
+    assert.match(html, /Standaardbinding abosoort<\/dt><dd>13 edities/);
+    assert.match(html, /Automatische stop abosoort<\/dt><dd>Einde proefperiode/);
+});
+
+test('preserves the independent commitment column, order overrides and historical codes', () => {
+    const sub = order('01', null, { subscriptionType: 'DL6MND', paymentMethod: 'CC', invoiceFrequency: 'JD26' });
+    const render = (fields) => publications({ subscriptions: [{ ...sub, ...fields }], canEditProfile: false });
+    const html = render({});
+    assert.match(html, /Doorlopend 6 maand actie lid/);
+    assert.match(html, /Standaardbinding abosoort<\/dt><dd>18 maanden/);
+    assert.match(html, /Creditcard/);
+    assert.match(html, /Jaar 26 edities/);
+    assert.doesNotMatch(html, /Automatische stop abosoort/);
+    const overridden = render({ commitmentCode: '1ED', terminationCalculation: 'EINDEPROEF' });
+    assert.match(overridden, /Binding order<\/dt><dd>1 editie/);
+    assert.match(overridden, /Berekening opzegdatum<\/dt><dd>Einde proefperiode/);
+    assert.doesNotMatch(overridden, /18 maanden/);
+});
+
+test('unmapped codes use a source description or the original value and omit absent rules', () => {
+    const sub = order('01', null, { subscriptionType: 'OTHER', subscriptionTypeDescription: 'Ander <type>',
+        paymentMethod: 'AC', invoiceFrequency: 'AC', commitmentCode: 'NULL', commitmentDescription: ' NULL ' });
+    const html = publications({ subscriptions: [sub], canEditProfile: false });
+    assert.match(html, /Abosoort<\/dt><dd>Ander &lt;type&gt;/);
+    assert.match(html, /Betaalwijze<\/dt><dd>Factuur/);
+    assert.match(html, /Factuurritme<\/dt><dd>AC</);
+    assert.doesNotMatch(html, /NULL|Standaardbinding abosoort|Automatische stop abosoort/);
+});

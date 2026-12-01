@@ -64,6 +64,15 @@ const nl = {
         "noRolesFound": "Geen rollen gevonden in het token."
     },
     "overview": {
+        "defaultCommitment": "Standaardbinding abosoort",
+        "orderCommitment": "Binding order",
+        "defaultStop": "Automatische stop abosoort",
+        "terminationCalculation": "Berekening opzegdatum",
+        "endOfTrial": "Einde proefperiode",
+        "issue": "editie",
+        "issues": "edities",
+        "month": "maand",
+        "months": "maanden",
         "firstPeriod": "Eerste periode",
         "followupPeriod": "Vervolgperiode",
         "bank": "Bankrekening",

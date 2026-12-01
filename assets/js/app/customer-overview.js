@@ -1,3 +1,4 @@
+import { orderDescriptions } from './order-descriptions.js';
 import { subscriptionPeriods } from './subscription-periods.js';
 import nl from '../i18n/nl.js';
 import { escapeText, iconLabel } from './interface-icons.js';
@@ -61,7 +62,7 @@ function publicationCover(sub) {
     const base = globalThis.kiwiBasePath || '';
     return `<img class="record-cover" src="${escapeText(base)}/api/v1/catalog/covers/${title}" alt="" width="100" height="145" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
 }
-function publicationTerms(sub, customer, today) {
+function publicationTerms(sub, customer, today, descriptions) {
     const status = publicationStatus(sub, today);
     const amount = sub.outstandingAmount;
     const balance =
@@ -74,7 +75,7 @@ function publicationTerms(sub, customer, today) {
     const datesAndTerms = [
         term('start', date(sub.startDate)),
         term('end', date(sub.endDate)),
-        term('type', sub.subscriptionType),
+        term('type', descriptions.type),
         term('price', sub.priceGroup),
         term('entered', sub.entryDate ? date(sub.entryDate) : null)
     ];
@@ -83,8 +84,8 @@ function publicationTerms(sub, customer, today) {
             'reason',
             sub.terminationReason || (sub.status === 'cancelled' || sub.terminationDate ? null : '—')
         ),
-        term('payment', sub.paymentMethod),
-        term('rhythm', sub.invoiceFrequency),
+        term('payment', descriptions.payment),
+        term('rhythm', descriptions.rhythm),
         term('billed', sub.billedThrough ? date(sub.billedThrough) : null),
         term('payer', payerLabel(sub, customer), 'id')
     ];
@@ -93,6 +94,12 @@ function publicationTerms(sub, customer, today) {
         term('conversion', sub.conversionType),
         term('balance', balance)
     ];
+    if (descriptions.commitment) {
+        const key = descriptions.usesDefaultCommitment ? 'defaultCommitment' : 'orderCommitment';
+        acquisition.push(term(key, descriptions.commitment));
+    }
+    if (descriptions.defaultStop) acquisition.push(term('defaultStop', descriptions.defaultStop));
+    if (descriptions.terminationCalculation) billing.push(term('terminationCalculation', descriptions.terminationCalculation));
     const extra = [sub.durationLabel || sub.duration];
     if (sub.refundInfo?.email) extra.push(overviewLabel('refundTo') + ' · ' + sub.refundInfo.email);
     if (sub.transferredTo)
@@ -139,18 +146,19 @@ function periodDetails(sub, index, lead, customer, today) {
     const label = overviewLabel(index === 0 ? 'firstPeriod' : 'followupPeriod');
     const status = overviewLabel(publicationStatus(sub, today));
     const name = publicationName(sub) !== publicationName(lead) ? publicationName(sub) + ' · ' : '';
-    const payment = [sub.subscriptionType, sub.paymentMethod, sub.invoiceFrequency].filter(Boolean).join(' · ');
+    const descriptions = orderDescriptions(sub, overviewLabel);
+    const payment = [descriptions.type, descriptions.payment, descriptions.rhythm].filter(Boolean).join(' · ');
     return `<details class="record-period"${sub === lead ? ' open' : ''}>
         <summary><strong>${label}</strong> · ${status} · ${date(sub.startDate)} – ${date(sub.endDate)}
         <span class="record-period-payment">${escapeText(name + payment)}</span></summary>
-        ${publicationTerms(sub, customer, today)}</details>`;
+        ${publicationTerms(sub, customer, today, descriptions)}</details>`;
 }
 
 function publicationCard({ periods, lead }, customer, today) {
     const status = publicationStatus(lead, today);
     const kind = { membership: 'membership', guide: 'guide' }[lead.kind] || 'unknownKind';
     const contents = periods.length === 1
-        ? publicationTerms(lead, customer, today)
+        ? publicationTerms(lead, customer, today, orderDescriptions(lead, overviewLabel))
         : periods.map((sub, index) => periodDetails(sub, index, lead, customer, today)).join('');
     return `<article class="record-publication">
         ${publicationCover(lead)}
@@ -259,13 +267,18 @@ function remoteSection(root, label, url, api) {
             message.hidden = true;
             for (const entry of result.items) {
                 const state = periodLabel(entry, localCalendarDate());
+                const descriptions = orderDescriptions({ ...entry, subscriptionType: entry.subscriptionType ?? entry.type }, overviewLabel);
                 const text = [
                     state,
                     `${date(entry.start)} – ${date(entry.end)}`,
                     entry.label,
-                    entry.type,
+                    descriptions.type,
                     entry.priceGroup && `${overviewLabel('price')} ${entry.priceGroup}`,
-                    entry.paymentMethod && `${overviewLabel('payment')} ${entry.paymentMethod}`,
+                    descriptions.payment && `${overviewLabel('payment')} ${descriptions.payment}`,
+                    descriptions.rhythm && `${overviewLabel('rhythm')} ${descriptions.rhythm}`,
+                    descriptions.commitment && `${overviewLabel(descriptions.usesDefaultCommitment ? 'defaultCommitment' : 'orderCommitment')} ${descriptions.commitment}`,
+                    descriptions.defaultStop && `${overviewLabel('defaultStop')} ${descriptions.defaultStop}`,
+                    descriptions.terminationCalculation && `${overviewLabel('terminationCalculation')} ${descriptions.terminationCalculation}`,
                     entry.memo
                 ]
                     .filter(Boolean)

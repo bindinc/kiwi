@@ -67,6 +67,8 @@ final class PersonDetailServiceTest extends TestCase
                         'billing' => ['payer' => ['rId' => 'different', 'personNumber' => '310030'], 'price' => ['name' => 'NL']],
                         'linkedOrders' => ['sequel' => ['id' => 'ORD-002'], 'combinations' => [['id' => 'EXTRA']]],
                         'orderItem' => [
+                            'subscriptionType' => ['name' => 'UNLISTED', 'description' => 'Supplier type'],
+                            'commitment' => ['type' => ['name' => '1ED', 'description' => 'Order commitment']],
                             'product' => [
                                 'name' => 'ATL',
                                 'description' => 'AVROTROS Lidmaatschap',
@@ -93,6 +95,10 @@ final class PersonDetailServiceTest extends TestCase
         self::assertSame('11860448', $payload['personId']);
         self::assertCount(1, $payload['subscriptions']);
         $order = $payload['subscriptions'][0];
+        self::assertSame('UNLISTED', $order['subscriptionType']);
+        self::assertSame('Supplier type', $order['subscriptionTypeDescription']);
+        self::assertSame('1ED', $order['commitmentCode']);
+        self::assertSame('Order commitment', $order['commitmentDescription']);
         self::assertSame('ORD-002', $order['sequelOrderId']);
         self::assertSame('ATL', $order['titleCode']);
         self::assertSame('AVROTROS Lidmaatschap', $order['fullTitle']);
