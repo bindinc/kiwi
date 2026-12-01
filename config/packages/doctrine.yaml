@@ -12,6 +12,10 @@ doctrine:
         profiling_collect_backtrace: '%kernel.debug%'
 
     orm:
+        # The same image uses different offer tables on active and Preview.
+        # Resolve metadata at runtime instead of shipping Doctrine's warmed PHP array.
+        metadata_cache_driver:
+            type: pool
         auto_mapping: false
         mappings:
             App:
