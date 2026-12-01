@@ -10,6 +10,8 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
+- Present linked subscription periods under one publication and align membership artwork with guide covers. [sc-208112]
+
 - Show customer contact details, publication covers, subscription terms and customer-specific history together in the selected customer overview. [sc-208112]
 
 ### Fixed
