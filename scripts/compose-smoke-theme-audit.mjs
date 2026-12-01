@@ -1068,7 +1068,7 @@ async function inspectApplication(viewport, contract) {
             }
             await foundationChecks(page, contract, 'subscription');
             await controlChecks(page, contract, 'subscription', '#newSubscriptionForm');
-            check('new subscription consent remains unselected', await page.locator('#newSubscriptionForm input[name^="subOptin"]:checked').count(), 0, { state: 'subscription', viewport }, 2);
+            check('new subscription consent defaults to unknown', await page.locator('#newSubscriptionForm input[name^="subOptin"][value=""]:checked').count(), 3, { state: 'subscription', viewport }, 2);
             await paymentChecks(page, contract, { rootSelector: '#newSubscriptionForm', state: 'subscription', firstId: 'subPaymentAuto', secondId: 'subPaymentInstruction', ibanId: 'subIBAN' });
             await page.locator('#subStartDate').scrollIntoViewIfNeeded();
             await capture(page, 'subscription-payment-consent');

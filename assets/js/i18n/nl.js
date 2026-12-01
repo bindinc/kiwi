@@ -325,6 +325,7 @@ const nl = {
             "ncrvgids_4abb9def": "Ncrvgids",
             "ncrvgids_service_94a0b6dc": "NcrvGids Service",
             "nee_992443bb": "Nee",
+            "optin_unknown": "Onbekend",
             "niet_ontvangen_1d136f53": "Niet ontvangen",
             "niet_storen_7f6c03ee": "Niet storen",
             "nieuw_abonnement_aanmaken_a7bddc25": "Nieuw Abonnement Aanmaken",

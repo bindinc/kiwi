@@ -14,9 +14,9 @@ await mkdir(evidence, { recursive: true });
 const browser = await chromium.launch({ headless: true,
     ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}) });
 
-async function preferences(page) {
-    return page.evaluate(() => ['Email', 'Phone', 'Post'].map(channel =>
-        document.querySelector(`input[name="subOptin${channel}"]:checked`)?.value ?? null));
+async function preferences(page, prefix = 'sub') {
+    return page.evaluate(prefix => ['Email', 'Phone', 'Post'].map(channel =>
+        document.querySelector(`input[name="${prefix}Optin${channel}"]:checked`)?.value ?? null), prefix);
 }
 
 async function fillPerson(page, prefix, initials) {
@@ -41,6 +41,39 @@ async function saveAndRead(page) {
         saved: details.changes.find(change => change.operation === 'subscription.create').arguments[0] };
 }
 
+async function verifyCustomerEdit(page) {
+    const customer = await page.evaluate(() => window.kiwiApi.get('/api/v1/persons/1'));
+    await page.locator('#searchPostalCode').fill(customer.postalCode);
+    await page.locator('#searchHouseNumber').fill(String(customer.houseNumber));
+    await page.locator('[data-action="search-customer"]:not(input)').click();
+    await page.locator('button[data-action="select-customer"]').first().click();
+    await page.locator('#editCustomerBtn').click();
+    assert.deepEqual(await preferences(page, 'edit'), ['', '', '']);
+    await page.locator('#editPostalCode').fill('1231AA');
+    await page.locator('#editHouseNumber').fill('1');
+    await page.locator('#editAddressChoices button[value="1"]').press('Enter');
+
+    async function save(expected) {
+        const responsePromise = page.waitForResponse(response =>
+            response.url().endsWith('/persons/1') && response.request().method() === 'PATCH');
+        await page.locator('#customerEditForm button[type="submit"]').click();
+        const response = await responsePromise;
+        assert.equal(response.status(), 200, await response.text());
+        const body = await response.json();
+        assert.deepEqual([body.optinEmail, body.optinPhone, body.optinPost], expected);
+        await page.locator('#editCustomerForm').waitFor({ state: 'hidden' });
+        await page.locator('#editCustomerBtn').click();
+        assert.deepEqual(await preferences(page, 'edit'), expected.map(value => value ?? ''));
+    }
+
+    await page.locator('[name="editOptinEmail"][value="yes"]').check();
+    await page.locator('[name="editOptinPhone"][value="no"]').check();
+    await save(['yes', 'no', null]);
+    await page.locator('[name="editOptinEmail"][value=""]').check();
+    await page.locator('[name="editOptinPhone"][value=""]').check();
+    await save([null, null, null]);
+}
+
 try {
     for (const prefix of ['kiwi', 'kiwi-preview']) {
         const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 1100 } });
@@ -63,7 +96,7 @@ try {
                 }];
                 window.showNewSubscription();
             });
-            assert.deepEqual(await preferences(page), [null, null, null]);
+            assert.deepEqual(await preferences(page), ['', '', '']);
             await page.locator('[name="subOptinPost"][value="no"]').scrollIntoViewIfNeeded();
             const clip = await page.locator('#subscriptionForm .optin-row, #subscriptionForm h3[data-i18n*="marketing_voorkeuren"]')
                 .evaluateAll(elements => {
@@ -73,22 +106,27 @@ try {
                     return { x, y, width: Math.max(...boxes.map(box => box.right)) - x,
                         height: Math.max(...boxes.map(box => box.bottom)) - y };
                 });
-            await page.screenshot({ path: `${evidence}/${prefix}-empty.png`, clip });
+            await page.screenshot({ path: `${evidence}/${prefix}-unknown.png`, clip });
             await page.locator('[name="subOptinEmail"][value="yes"]').check();
             await page.locator('[name="subOptinPhone"][value="no"]').check();
             await page.evaluate(() => {
                 document.getElementById('newSubscriptionForm').style.display = 'none';
                 window.showNewSubscription();
             });
-            assert.deepEqual(await preferences(page), ['yes', 'no', null], 'reopen preserves the current draft');
+            assert.deepEqual(await preferences(page), ['yes', 'no', ''], 'reopen preserves the current draft');
             await page.evaluate(() => document.getElementById('subscriptionForm').reset());
-            assert.deepEqual(await preferences(page), [null, null, null], 'native reset has no consent defaults');
+            assert.deepEqual(await preferences(page), ['', '', ''], 'native reset selects Unknown');
             await page.evaluate(() => {
                 window.kiwiSubscriptionRoleRuntime.setSubscriptionRoleMode('recipient', 'create');
                 document.getElementById('subStartDate').value = new Date().toISOString().slice(0, 10);
             });
 
             await fillPerson(page, 'subRecipient', 'A');
+            await page.locator('[name="subOptinEmail"][value="yes"]').check();
+            await page.locator('[name="subOptinPhone"][value="no"]').check();
+            await page.locator('[name="subOptinEmail"][value=""]').press('Space');
+            await page.locator('[name="subOptinPhone"][value=""]').check();
+            assert.deepEqual(await preferences(page), ['', '', '']);
             await page.locator('label[for="subPaymentInstruction"]').click();
             let result = await saveAndRead(page);
             for (const role of ['recipient', 'requester']) {
@@ -102,14 +140,14 @@ try {
                 await window.kiwiCustomerWorkSession.endCustomerWorkSession();
                 window.showNewSubscription();
             });
-            assert.deepEqual(await preferences(page), [null, null, null]);
+            assert.deepEqual(await preferences(page), ['', '', '']);
             await fillPerson(page, 'subRecipient', 'B');
             await page.locator('[name="subOptinEmail"][value="yes"]').check();
             await page.locator('[name="subOptinPhone"][value="no"]').check();
             await page.locator('#requesterSameAsRecipient').uncheck();
             await page.evaluate(() => window.kiwiSubscriptionRoleRuntime.setSubscriptionRoleMode('requester', 'create'));
             await fillPerson(page, 'subRequester', 'P');
-            assert.deepEqual(await preferences(page), ['yes', 'no', null], 'payer edits do not affect recipient choices');
+            assert.deepEqual(await preferences(page), ['yes', 'no', ''], 'payer edits do not affect recipient choices');
             await page.locator('label[for="subPaymentInstruction"]').click();
             result = await saveAndRead(page);
             assert.equal(result.saved.recipient.person.optinEmail, 'yes');
@@ -122,7 +160,7 @@ try {
                 window.showNewSubscription();
                 window.kiwiSubscriptionRoleRuntime.restoreOutboxSubscriptionRoles(saved);
             }, result.saved);
-            assert.deepEqual(await preferences(page), ['yes', 'no', null], 'stored choices survive rebuilding the role editors');
+            assert.deepEqual(await preferences(page), ['yes', 'no', ''], 'stored choices survive rebuilding the role editors');
 
             await page.evaluate(async () => {
                 await window.kiwiCustomerWorkSession.endCustomerWorkSession();
@@ -134,13 +172,20 @@ try {
                 window.kiwiSubscriptionRoleRuntime.setSubscriptionRoleMode('recipient', 'existing');
                 window.kiwiSubscriptionRoleRuntime.selectSubscriptionRolePerson('recipient', 1);
             });
-            assert.deepEqual(await preferences(page), ['no', 'yes', null]);
+            assert.deepEqual(await preferences(page), ['no', 'yes', '']);
             assert.equal(await page.locator('[name="subOptinEmail"][value="yes"]').isDisabled(), true);
             await page.evaluate(() => window.kiwiSubscriptionRoleRuntime.setSubscriptionRoleMode('recipient', 'create'));
-            assert.deepEqual(await preferences(page), [null, null, null], 'new recipient does not inherit existing preferences');
+            assert.deepEqual(await preferences(page), ['', '', ''], 'new recipient does not inherit existing preferences');
             assert.equal(await page.locator('[name="subOptinEmail"][value="yes"]').isEnabled(), true);
+            await page.setViewportSize({ width: 390, height: 844 });
+            const consent = page.locator('.subscription-consent-block');
+            assert.equal(await consent.evaluate(element => element.scrollWidth > element.clientWidth), false);
+            await consent.screenshot({ path: `${evidence}/${prefix}-unknown-narrow.png` });
+
+            await page.evaluate(() => window.kiwiCustomerWorkSession.endCustomerWorkSession());
+            await verifyCustomerEdit(page);
             assert.deepEqual(errors, []);
-            console.log(`${prefix}: empty defaults, explicit yes/no, reset, reopen, recipient/payer isolation and persisted payloads passed`);
+            console.log(`${prefix}: unknown defaults, explicit yes/no, reset, reopen, recipient/payer isolation and persisted signup/customer edits passed`);
         } catch (error) {
             await page.screenshot({ path: `${evidence}/${prefix}-failure.png` });
             console.error(await page.locator('#toast').textContent().catch(() => ''));

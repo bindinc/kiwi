@@ -8,6 +8,10 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Added
+
+- Show an explicit Unknown choice for email, phone and direct marketing preferences in subscription signup and customer editing. [sc-208365]
+
 ### Fixed
 
 - Resolve the offer cache mapping at runtime so the production image keeps the Preview and active catalogs separate. [sc-208334]

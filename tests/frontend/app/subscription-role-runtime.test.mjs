@@ -154,7 +154,7 @@ function createRuntimeContext(options = {}) {
     const recipientSelectedPerson = options.recipientSelectedPerson || null;
     const requesterSelectedPerson = options.requesterSelectedPerson || null;
     const marketingInputs = Object.fromEntries(['Email', 'Phone', 'Post'].map(channel => [
-        `subOptin${channel}`, ['yes', 'no'].map(value => ({ value, checked: false, disabled: false }))
+        `subOptin${channel}`, ['yes', 'no', ''].map(value => ({ value, checked: false, disabled: false }))
     ]));
 
     const contextObject = {
@@ -1545,27 +1545,27 @@ function testMarketingPreferencesFollowOnlyTheRecipient() {
     const { context, runtime, marketingInputs } = createRuntimeContext({ recipientSelectedPerson: person });
     const selection = name => marketingInputs[`subOptin${name}`].find(input => input.checked)?.value ?? null;
     runtime.populateSubscriptionRoleEditor('recipient');
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['yes', 'no', null]);
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['yes', 'no', '']);
     assert.equal(marketingInputs.subOptinEmail.every(input => input.disabled), true);
 
     runtime.setSubscriptionRoleMode('recipient', 'create');
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), [null, null, null]);
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['', '', '']);
     assert.equal(marketingInputs.subOptinEmail.every(input => !input.disabled), true);
     marketingInputs.subOptinEmail[1].checked = true;
     runtime.setSubscriptionRoleMode('requester', 'create');
     assert.equal(selection('Email'), 'no');
 
     runtime.setSubscriptionRoleMode('recipient', 'existing');
-    assert.equal(selection('Email'), null);
-    context.subscriptionRoleState.recipient.searchResults = [{ ...person, id: 74, optinEmail: null, optinPhone: '', optinPost: undefined }];
+    assert.equal(selection('Email'), '');
+    context.subscriptionRoleState.recipient.searchResults = [{ ...person, id: 74, optinEmail: null, optinPhone: '', optinPost: 'unknown' }];
     runtime.selectSubscriptionRolePerson('recipient', 74);
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), [null, null, null]);
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['', '', '']);
     runtime.setSubscriptionRoleMode('recipient', 'create');
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), [null, null, null]);
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['', '', '']);
     assert.equal(person.optinEmail, 'yes');
     assert.equal(person.optinPhone, 'no');
     runtime.restoreOutboxSubscriptionRoles({ recipient: { person }, requester: { sameAsRecipient: true } });
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['yes', 'no', null], 'saved new-person choices survive role restoration');
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['yes', 'no', ''], 'saved new-person choices survive role restoration');
     const newRecipient = runtime.buildSubscriptionRolePayload('recipient', { optinData: {
         optinEmail: 'yes', optinPhone: 'no', optinPost: null
     } });

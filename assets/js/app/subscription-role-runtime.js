@@ -1081,8 +1081,9 @@ function syncSubscriptionMarketingPreferences(savedNewPerson = null) {
     // These fields belong to the recipient; existing preferences are not edited by an order.
     for (const channel of ['Email', 'Phone', 'Post']) {
         const value = person?.[`optin${channel}`];
+        const selectedValue = value === 'yes' || value === 'no' ? value : '';
         for (const input of document.querySelectorAll(`input[name="subOptin${channel}"]`)) {
-            input.checked = input.value === value;
+            input.checked = input.value === selectedValue;
             input.disabled = isExisting;
         }
     }

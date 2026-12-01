@@ -3413,7 +3413,8 @@ dialog.form-lightbox::backdrop {
 
 .onepager-container .optin-options {
     display: flex;
-    gap: 1.5rem;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
 }
 
 .onepager-container .optin-options label {
@@ -5134,10 +5135,6 @@ dialog.form-lightbox::backdrop {
     overflow-wrap: anywhere;
 }
 
-#newSubscriptionForm .optin-options {
-    gap: var(--space-4);
-}
-
 #newSubscriptionForm .form-actions {
     min-width: 0;
     flex-direction: row;
@@ -5184,6 +5181,11 @@ dialog.form-lightbox::backdrop {
 @media (max-width: 768px) {
     #newSubscriptionForm {
         padding: var(--space-4);
+    }
+
+    #newSubscriptionForm .optin-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
     }
 
     #newSubscriptionForm .form-actions {
