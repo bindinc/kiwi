@@ -1,6 +1,7 @@
 import { orderDescriptions } from './order-descriptions.js';
 
 export const historyPageSize = 50;
+export const historyRequestBudget = 12;
 const sections = ['revisions', 'complaints', 'intermissions'];
 const compareText = (a, b) => a.localeCompare(b);
 
@@ -39,7 +40,7 @@ export function createHistoryLoader(api, isCurrent, onUpdate) {
         }
     }
 
-    async function readPage(source) {
+    async function readPage({ source, batch }) {
         inFlight++;
         try {
             const result = await api.get(`${source.url}&page=${source.nextPage}`);
@@ -47,12 +48,17 @@ export function createHistoryLoader(api, isCurrent, onUpdate) {
             source.entries.push(...result.items);
             source.nextPage++;
             source.done = !result.hasMore;
-            if (!source.done) queue.push(source);
+
         } catch {
             source.failed = true;
         } finally {
             inFlight--;
-            source.pending = !source.done && !source.failed;
+            const continueSource = isCurrent() && !source.done && !source.failed && batch.remaining > 0;
+            source.pending = continueSource;
+            if (continueSource) {
+                batch.remaining--;
+                queue.push({ source, batch });
+            }
             if (isCurrent()) {
                 onUpdate();
                 pump();
@@ -61,13 +67,17 @@ export function createHistoryLoader(api, isCurrent, onUpdate) {
     }
 
     return {
-        load(sources) {
+        load(sources, { retry = false } = {}) {
             if (!isCurrent()) return;
-            for (const source of sources) {
-                if (source.pending || source.done) continue;
+            const selected = sources
+                .filter((source) => !source.pending && !source.done && Boolean(source.failed) === retry)
+                .sort((a, b) => a.nextPage - b.nextPage)
+                .slice(0, historyRequestBudget);
+            const batch = { remaining: historyRequestBudget - selected.length };
+            for (const source of selected) {
                 source.failed = false;
                 source.pending = true;
-                queue.push(source);
+                queue.push({ source, batch });
             }
             onUpdate();
             pump();
@@ -110,7 +120,7 @@ function revisionEvents(source, currentRevision, today, label) {
         const orderEnd = historyDate(source.order.endDate);
         const displayEntry = start <= orderEnd ? { ...entry, end: boundedEnd(entry.end, orderEnd) } : entry;
         return [{
-            order: source.order, entry: displayEntry, terms, changes, start,
+            key: entry, order: source.order, entry: displayEntry, terms, changes, start,
             kind: changes.length ? 'historyChange' : 'historyPeriod',
             future: start > today
         }];
@@ -138,14 +148,14 @@ export function subscriptionHistory(periods, activeOrder, sources, today, label)
         const kind = source.section === 'complaints' ? 'historyComplaint' : 'historyIntermission';
         return source.entries.map((entry) => {
             const start = historyDate(entry.start);
-            return { order: source.order, entry, kind, start, future: start > today };
+            return { key: entry, order: source.order, entry, kind, start, future: start > today };
         });
     });
     for (const order of periods) {
         const start = historyDate(order.terminationDate);
         if (!start) continue;
         events.push({
-            order, start, future: start > today, kind: 'termination', entry: { label: order.terminationReason }
+            key: order, order, start, future: start > today, kind: 'termination', entry: { label: order.terminationReason }
         });
     }
     events.sort((a, b) => compareText(b.start, a.start));

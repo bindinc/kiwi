@@ -326,8 +326,18 @@ function timelineEvent(event, showOrder, consolidated) {
     return row;
 }
 
+function preserveTimelineNode(previous, next) {
+    if (!previous || !next) return next;
+    const before = previous.querySelector('details');
+    const after = next.querySelector('details');
+    if (before && after) after.open = before.open;
+    if (previous.hasAttribute('tabindex')) next.tabIndex = previous.tabIndex;
+    return previous.isEqualNode(next) ? previous : next;
+}
+
 function mountTimeline(parent, periods, activeOrder, sources, loader, today, { consolidated = false, missing = false } = {}) {
     const wrapper = historyText('div', null, consolidated ? 'record-timeline record-timeline-consolidated' : 'record-timeline');
+    wrapper.tabIndex = -1;
     const currentRegion = element('div');
     if (!consolidated) wrapper.append(currentRegion, historyText('h4', overviewLabel('historyTimeline'), 'record-timeline-heading'));
     const message = historyText('p', '', 'record-timeline-message');
@@ -336,37 +346,57 @@ function mountTimeline(parent, periods, activeOrder, sources, loader, today, { c
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', overviewLabel('historyNewestFirst'));
     const retry = historyText('button', overviewLabel('retry'), 'btn btn-small btn-secondary');
+    const scan = historyText('button', overviewLabel('historySearchMore'), 'btn btn-small btn-secondary');
     const more = historyText('button', overviewLabel('historyLoadOlder'), 'btn btn-small btn-secondary');
-    retry.type = more.type = 'button';
-    more.hidden = retry.hidden = true;
-    wrapper.append(message, retry, list, more);
+    retry.type = scan.type = more.type = 'button';
+    more.hidden = scan.hidden = retry.hidden = true;
+    wrapper.append(message, retry, list, scan, more);
     parent.append(wrapper);
 
     let events = [];
-    let shown = 0;
-    let previewed = false;
-    let settled = false;
-    let lastSettledState;
+    let visibleLimit = historyPageSize;
+    let lastSourceState;
+    let rows = new Map();
 
-    function showNextPage({ moveFocus = false, size = historyPageSize } = {}) {
-        const rows = events.slice(shown, shown + size).map((event) => timelineEvent(event, periods.length > 1, consolidated));
-        list.append(...rows);
-        shown += rows.length;
-        more.hidden = !settled || shown >= events.length;
-        if (moveFocus && rows.length) {
-            rows[0].tabIndex = -1;
-            rows[0].focus();
+    function updateRows() {
+        const focused = document.activeElement;
+        const focusedSummary = focused?.matches('summary');
+        let focusTarget;
+        const updated = new Map();
+        for (const event of events.slice(0, visibleLimit)) {
+            const previous = rows.get(event.key);
+            const next = preserveTimelineNode(previous, timelineEvent(event, periods.length > 1, consolidated));
+            if (previous?.contains(focused)) focusTarget = focusedSummary ? next.querySelector('summary') : next;
+            updated.set(event.key, next);
+        }
+        let position = list.firstElementChild;
+        for (const row of updated.values()) {
+            if (row === position) {
+                position = position.nextElementSibling;
+                continue;
+            }
+            if (row.parentNode === list && typeof list.moveBefore === 'function') list.moveBefore(row, position);
+            else list.insertBefore(row, position);
+        }
+        while (position) {
+            const next = position.nextElementSibling;
+            position.remove();
+            position = next;
+        }
+        const hadRowFocus = [...rows.values()].some((row) => row.contains(focused));
+        rows = updated;
+        if (hadRowFocus && document.activeElement !== focusTarget) {
+            (focusTarget || wrapper).focus({ preventScroll: true });
         }
     }
 
-    function replaceEvents(history) {
-        const insideList = list.contains(document.activeElement);
-        const size = Math.max(shown, historyPageSize);
-        currentRegion.replaceChildren(...(history.current ? [timelineCurrent(history.current)] : []));
-        events = history.events;
-        shown = 0;
-        list.replaceChildren();
-        showNextPage({ size, moveFocus: insideList });
+    function updateCurrent(current) {
+        const previous = currentRegion.firstElementChild;
+        const next = preserveTimelineNode(previous, current ? timelineCurrent(current) : null);
+        if (next === previous) return;
+        const hadFocus = currentRegion.contains(document.activeElement);
+        currentRegion.replaceChildren(...(next ? [next] : []));
+        if (hadFocus) (next?.querySelector('summary') || wrapper).focus({ preventScroll: true });
     }
 
     function setStatus(key) {
@@ -376,33 +406,46 @@ function mountTimeline(parent, periods, activeOrder, sources, loader, today, { c
 
     function update() {
         if (!consolidated && !parent.open) return;
+        const sourceState = sources.map(({ nextPage, pending, done, failed }) =>
+            `${nextPage}:${Boolean(pending)}:${Boolean(done)}:${Boolean(failed)}`).join(',');
+        if (lastSourceState === sourceState) return;
+        lastSourceState = sourceState;
         const loading = sources.some((source) => source.pending);
-        if (loading && previewed) {
-            settled = false;
-            retry.hidden = more.hidden = true;
-            setStatus('historyProvisional');
-            return;
-        }
-        const sourceState = sources.map(({ nextPage, failed }) => `${nextPage}:${Boolean(failed)}`).join(',');
-        if (!loading && settled && lastSettledState === sourceState) return;
         const failed = sources.some((source) => source.failed);
+        const remaining = sources.some((source) => !source.done && !source.failed);
         const history = subscriptionHistory(periods, activeOrder, sources, today, overviewLabel);
-        settled = !loading;
-        if (settled) lastSettledState = sourceState;
-        previewed ||= sources.some((source) => source.entries.length > 0);
-        if (loading) {
-            setStatus(previewed ? 'historyProvisional' : 'loading');
-        } else if (failed || missing || periods.some((period) => !period.historyOrderId)) {
-            setStatus(history.events.length ? 'historyPartial' : 'unavailableHistory');
-        } else {
-            setStatus(history.events.length ? null : 'noneRecorded');
-        }
+        events = history.events;
+        if (!consolidated) updateCurrent(history.current);
+        updateRows();
+
+        if (loading) setStatus(events.length ? 'historyProvisional' : 'loading');
+        else if (failed || missing || periods.some((period) => !period.historyOrderId)) {
+            setStatus(events.length ? 'historyPartial' : 'unavailableHistory');
+        } else if (remaining) setStatus('historyUnscanned');
+        else setStatus(events.length ? null : 'noneRecorded');
+
+        const focused = document.activeElement;
         retry.hidden = loading || !failed;
-        replaceEvents(history);
+        scan.hidden = loading || !remaining;
+        more.hidden = loading || remaining || events.length <= visibleLimit;
+        if ([retry, scan, more].some((button) => button === focused && button.hidden)) {
+            wrapper.focus({ preventScroll: true });
+        }
     }
 
-    retry.addEventListener('click', () => loader.load(sources.filter((source) => source.failed)));
-    more.addEventListener('click', () => showNextPage({ moveFocus: true }));
+    retry.addEventListener('click', () => loader.load(sources, { retry: true }));
+    scan.addEventListener('click', () => loader.load(sources));
+    more.addEventListener('click', () => {
+        const firstNewRow = events[visibleLimit];
+        visibleLimit += historyPageSize;
+        updateRows();
+        more.hidden = events.length <= visibleLimit;
+        const row = rows.get(firstNewRow?.key);
+        if (row) {
+            row.tabIndex = -1;
+            row.focus();
+        }
+    });
     if (!consolidated) parent.addEventListener('toggle', update);
     return { wrapper, update };
 }
@@ -425,8 +468,15 @@ function renderHistory(customer, personsUrl, api) {
     const sources = historySources(orders, customer, personsUrl);
     const views = [];
     let lifetime;
+    let scheduled = false;
     const loader = createHistoryLoader(api, () => lifetime?.isConnected, () => {
-        for (const view of views) view.update();
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(() => {
+            scheduled = false;
+            if (!lifetime?.isConnected) return;
+            for (const view of views) view.update();
+        });
     });
     for (const periods of subscriptionPeriods(orders)) {
         const lead = leadingPeriod(periods, today);

@@ -14,7 +14,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
-- Combine subscription revisions, validity periods, complaints, interruptions and their memos in dated timelines per subscription and across the customer’s publications, showing up to 50 events before offering older history. [sc-208112]
+- Combine subscription revisions, validity periods, complaints, interruptions and their memos in dated timelines per subscription and across the customer’s publications, with bounded source requests and up to 50 events displayed per batch. [sc-208112]
 
 - Organize settings by category and allow administrators to select Abel environments independently for catalog and personal API calls, with the personal REST environment displayed next to the version. [sc-208334]
 

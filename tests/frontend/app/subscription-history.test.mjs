@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    createHistoryLoader, historyPageSize, historySources, subscriptionHistory
+    createHistoryLoader, historyPageSize, historyRequestBudget, historySources, subscriptionHistory
 } from '../../../assets/js/app/subscription-history.js';
 
 const label = (key) => key;
 const today = '2026-11-30';
 
-function readHistory(sources, api, isCurrent = () => true) {
+function readHistory(sources, api, options) {
     return new Promise((resolve) => {
-        const loader = createHistoryLoader(api, isCurrent, () => {
+        const loader = createHistoryLoader(api, () => true, () => {
             if (sources.every((source) => !source.pending)) resolve();
         });
-        loader.load(sources);
+        loader.load(sources, options);
     });
 }
 
@@ -94,7 +94,7 @@ test('retries the failed page without repeating completed pages', async () => {
     await readHistory([source], api);
     assert.equal(source.failed, true);
     fail = false;
-    await readHistory([source], api);
+    await readHistory([source], api, { retry: true });
     await readHistory([source], api);
     assert.deepEqual(urls.map((url) => url.at(-1)), ['0', '1', '1']);
     assert.deepEqual(source.entries.map(({ label }) => label), ['First', 'Second']);
@@ -167,4 +167,36 @@ test('detects an effective commitment change from a product default to an order 
     assert.deepEqual(events[0].changes, [{ key: 'historyCommitment', before: '18 months', after: '12 months' }]);
     assert.equal(events[0].terms.orderCommitment, '12 months');
     assert.equal(events[1].terms.defaultCommitment, '18 months');
+});
+
+test('bounds the initial scan for customers with many orders and continues without repeating earlier pages', async () => {
+    const orders = Array.from({ length: 100 }, (_, id) => ({ historyOrderId: String(id + 1) }));
+    const sources = historySources(orders, { personId: 'customer', credentialKey: 'publisher' }, '/persons');
+    const requests = [];
+    const api = { async get(url) {
+        requests.push(url);
+        return { items: [], hasMore: false };
+    } };
+    await readHistory(sources, api);
+    assert.equal(requests.length, historyRequestBudget);
+    assert.equal(sources.filter((source) => source.done).length, historyRequestBudget);
+    await readHistory(sources, api);
+    assert.equal(requests.length, historyRequestBudget * 2);
+    assert.equal(new Set(requests).size, requests.length);
+});
+
+test('bounds long sources and resumes from the first unread page', async () => {
+    const [source] = historySources([{ historyOrderId: 'order' }], { personId: 'customer', credentialKey: 'publisher' }, '/persons');
+    const pages = [];
+    const api = { async get(url) {
+        const page = Number(url.split('page=').at(-1));
+        pages.push(page);
+        return { items: [], hasMore: page < historyRequestBudget };
+    } };
+    await readHistory([source], api);
+    assert.equal(pages.length, historyRequestBudget);
+    assert.equal(source.done, false);
+    await readHistory([source], api);
+    assert.equal(pages.at(-1), historyRequestBudget);
+    assert.equal(source.done, true);
 });

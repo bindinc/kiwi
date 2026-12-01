@@ -132,6 +132,8 @@ const nl = {
         "historyOrder": "Order",
         "historyDetails": "Details",
         "historyLoadOlder": "Oudere gebeurtenissen laden",
+        "historyUnscanned": "De geschiedenis is nog niet volledig doorzocht. De volgorde kan nog veranderen.",
+        "historySearchMore": "Meer historie doorzoeken",
         "historyProvisional": "Geschiedenis wordt aangevuld. De volgorde kan nog veranderen.",
         "historyCommitment": "Binding",
         "historyPartial": "Een deel van de geschiedenis kon niet worden opgehaald.",

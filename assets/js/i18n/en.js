@@ -132,6 +132,8 @@ const en = {
         "historyOrder": "Order",
         "historyDetails": "Details",
         "historyLoadOlder": "Load older events",
+        "historyUnscanned": "History has not been fully searched. The order may still change.",
+        "historySearchMore": "Search more history",
         "historyProvisional": "More history is being checked. The order may still change.",
         "historyCommitment": "Commitment",
         "historyPartial": "Some of the history could not be loaded.",
