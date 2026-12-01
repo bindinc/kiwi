@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Use an isolated Compose project with the public address fixtures; never a live customer service.
+// Use the public address fixtures and seed an active SC208365-SMOKE offer
+// (product ATV, mandant HMC) in the isolated Compose catalog.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
@@ -29,11 +30,15 @@ async function fillPerson(page, prefix, initials) {
 }
 
 async function saveAndRead(page) {
-    const responsePromise = page.waitForResponse(response =>
-        response.url().includes('/workflows/subscription') && response.request().method() === 'POST');
-    await page.locator('#subscriptionForm button[type="submit"]').click();
-    const response = await responsePromise;
-    assert.equal(response.status(), 202, await response.text());
+    await page.locator('#subStartDate').evaluate(input => {
+        input.value = new Date().toISOString().slice(0, 10);
+    });
+    const [response] = await Promise.all([
+        page.waitForResponse(response =>
+            response.url().includes('/workflows/subscription') && response.request().method() === 'POST'),
+        page.locator('#subscriptionForm button[type="submit"]').click()
+    ]);
+    assert.equal(response.status(), 202, response.headers()['content-type']?.includes('application/json') ? await response.text() : response.statusText());
     const body = await response.json();
     const details = await page.evaluate(id => window.kiwiApi.get(`/api/v1/outbox-sessions/${id}`,
         { skipCustomerContext: true }), body.outbox.id);
@@ -41,37 +46,75 @@ async function saveAndRead(page) {
         saved: details.changes.find(change => change.operation === 'subscription.create').arguments[0] };
 }
 
-async function verifyCustomerEdit(page) {
+async function verifyCustomerEdit(page, prefix) {
     const customer = await page.evaluate(() => window.kiwiApi.get('/api/v1/persons/1'));
     await page.locator('#searchPostalCode').fill(customer.postalCode);
     await page.locator('#searchHouseNumber').fill(String(customer.houseNumber));
     await page.locator('[data-action="search-customer"]:not(input)').click();
     await page.locator('button[data-action="select-customer"]').first().click();
     await page.locator('#editCustomerBtn').click();
-    assert.deepEqual(await preferences(page, 'edit'), ['', '', '']);
+    const storedChoices = [customer.optinEmail, customer.optinPhone, customer.optinPost];
+    assert.deepEqual(await preferences(page, 'edit'), storedChoices.map(value => value ?? ''));
     await page.locator('#editPostalCode').fill('1231AA');
     await page.locator('#editHouseNumber').fill('1');
     await page.locator('#editAddressChoices button[value="1"]').press('Enter');
 
     async function save(expected) {
-        const responsePromise = page.waitForResponse(response =>
-            response.url().endsWith('/persons/1') && response.request().method() === 'PATCH');
-        await page.locator('#customerEditForm button[type="submit"]').click();
-        const response = await responsePromise;
-        assert.equal(response.status(), 200, await response.text());
+        const [response] = await Promise.all([
+            page.waitForResponse(response =>
+                response.url().endsWith('/persons/1') && response.request().method() === 'PATCH'),
+            page.locator('#customerEditForm button[type="submit"]').click()
+        ]);
+        assert.equal(response.status(), 200, response.headers()['content-type']?.includes('application/json') ? await response.text() : response.statusText());
         const body = await response.json();
         assert.deepEqual([body.optinEmail, body.optinPhone, body.optinPost], expected);
         await page.locator('#editCustomerForm').waitFor({ state: 'hidden' });
-        await page.locator('#editCustomerBtn').click();
+
+        const saved = await page.evaluate(id => window.kiwiApi.get(`/api/v1/outbox-sessions/${id}`,
+            { skipCustomerContext: true }), body.outbox.id);
+        const savedCustomer = saved.customers.find(customer => Number(customer.id) === 1);
+        assert.deepEqual([savedCustomer.optinEmail, savedCustomer.optinPhone, savedCustomer.optinPost], expected);
+
+        if (!await page.locator('#subscriptionQueuePanel').isVisible()) {
+            await page.locator('[data-action="toggle-subscription-queue-info"]').click();
+        }
+        const row = page.locator(`.session-outbox-item[data-session-id="${saved.id}"]`);
+        await row.locator('[data-outbox-control="customer"]').click();
+        await page.waitForFunction(() => document.getElementById('sessionOutboxStatus').textContent.includes('heropend'));
+        const changes = page.locator('#customerSessionChanges');
+        if (!await changes.evaluate(element => element.open)) await changes.locator('summary').click();
+        const edit = changes.getByRole('button', { name: 'Klantgegevens bewerken' });
+        await edit.locator('..').hover();
+        await edit.click();
+        await page.locator('#editCustomerForm').waitFor({ state: 'visible' });
         assert.deepEqual(await preferences(page, 'edit'), expected.map(value => value ?? ''));
+        return saved;
     }
 
+    await page.locator('#editEmail').fill(`marketing-${runId}-${prefix}@example.invalid`);
     await page.locator('[name="editOptinEmail"][value="yes"]').check();
     await page.locator('[name="editOptinPhone"][value="no"]').check();
+    await page.locator('[name="editOptinPost"][value=""]').check();
     await save(['yes', 'no', null]);
     await page.locator('[name="editOptinEmail"][value=""]').check();
     await page.locator('[name="editOptinPhone"][value=""]').check();
-    await save([null, null, null]);
+    const saved = await save([null, null, null]);
+    const consent = page.locator('#customerEditForm .optin-row');
+    assert.equal(await consent.count(), 3);
+    await consent.last().scrollIntoViewIfNeeded();
+    const clip = await consent.evaluateAll(elements => {
+        const first = elements[0].getBoundingClientRect();
+        const last = elements.at(-1).getBoundingClientRect();
+        return { x: first.x, y: first.y, width: first.width, height: last.bottom - first.y };
+    });
+    await page.screenshot({ path: `${evidence}/${prefix}-customer-edit-unknown.png`, clip });
+    await page.evaluate(async id => {
+        const path = `/api/v1/outbox-sessions/${id}`;
+        const details = await window.kiwiApi.get(path, { skipCustomerContext: true });
+        await window.kiwiApi.post(`${path}/cancel`, {}, { skipCustomerContext: true, headers: {
+            'Idempotency-Key': crypto.randomUUID(), 'X-Kiwi-Outbox-Revision': String(details.revision)
+        } });
+    }, saved.id);
 }
 
 try {
@@ -88,10 +131,13 @@ try {
             await page.locator('#kc-login').click();
             await page.waitForFunction(() => window.kiwiSubscriptionRoleRuntime && window.kiwiAddressCompletion && window.kiwiApi,
                 null, { timeout: 60000 });
+            await page.locator('#agentProfileTrigger').click();
+            await page.locator('[data-locale-option="nl"]').click();
             await page.evaluate(() => {
                 // Use a synthetic offer, retaining the actual form, role runtime and backend save path.
                 window.kiwiWerfsleutelSlice.getSelections = () => [{
-                    selectedKey: { divisionId: 'HMC', mandant: 'HMC', salesCode: 'SC203457', title: 'Marketing fixture' },
+                    selectedKey: { divisionId: 'HMC', mandant: 'HMC', salesCode: 'SC208365-SMOKE', title: 'Marketing fixture',
+                        productCode: 'ATV', subscriptionKind: 'membership', variantCodes: [] },
                     selectedChannel: 'OL', selectedChannelMeta: { label: 'Online' }
                 }];
                 window.showNewSubscription();
@@ -118,7 +164,6 @@ try {
             assert.deepEqual(await preferences(page), ['', '', ''], 'native reset selects Unknown');
             await page.evaluate(() => {
                 window.kiwiSubscriptionRoleRuntime.setSubscriptionRoleMode('recipient', 'create');
-                document.getElementById('subStartDate').value = new Date().toISOString().slice(0, 10);
             });
 
             await fillPerson(page, 'subRecipient', 'A');
@@ -168,8 +213,8 @@ try {
                 const person = { id: 1, firstName: 'E.', lastName: 'Fixture', address: 'Rembrandtlaan 1',
                     postalCode: '1231AA', houseNumber: '1', city: 'LOOSDRECHT', email: 'existing@example.invalid',
                     sourceSystem: 'kiwi', mandant: 'HMC', optinEmail: 'no', optinPhone: 'yes', optinPost: null };
-                subscriptionRoleState.recipient.searchResults = [person];
                 window.kiwiSubscriptionRoleRuntime.setSubscriptionRoleMode('recipient', 'existing');
+                subscriptionRoleState.recipient.searchResults = [person];
                 window.kiwiSubscriptionRoleRuntime.selectSubscriptionRolePerson('recipient', 1);
             });
             assert.deepEqual(await preferences(page), ['no', 'yes', '']);
@@ -183,7 +228,8 @@ try {
             await consent.screenshot({ path: `${evidence}/${prefix}-unknown-narrow.png` });
 
             await page.evaluate(() => window.kiwiCustomerWorkSession.endCustomerWorkSession());
-            await verifyCustomerEdit(page);
+            await page.setViewportSize({ width: 1440, height: 1100 });
+            await verifyCustomerEdit(page, prefix);
             assert.deepEqual(errors, []);
             console.log(`${prefix}: unknown defaults, explicit yes/no, reset, reopen, recipient/payer isolation and persisted signup/customer edits passed`);
         } catch (error) {
