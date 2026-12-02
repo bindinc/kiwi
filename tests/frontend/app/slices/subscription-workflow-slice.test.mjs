@@ -804,7 +804,7 @@ async function testPendingSubmissionSurvivesDraftCloseAndIgnoresOlderCleanup() {
 }
 
 async function run() {
-    testEditCustomerKeepsMissingPreferencesUnselected();
+    testEditCustomerSelectsUnknownForMissingPreferences();
     testRegistersItemSevenActions();
     testInstallsLegacyCompatibilityExports();
     testSubscriptionHelperFunctions();
@@ -822,12 +822,12 @@ async function run() {
     console.log('subscription workflow slice tests passed');
 }
 
-function testEditCustomerKeepsMissingPreferencesUnselected() {
+function testEditCustomerSelectsUnknownForMissingPreferences() {
     const previousDocument = globalThis.document;
     const previousBridge = globalThis.kiwiLegacyCustomerSearchBridge;
     const form = createDomElement();
     const radios = Object.fromEntries(['editSalutation', 'editOptinEmail', 'editOptinPhone', 'editOptinPost']
-        .map(name => [name, ['yes', 'no'].map(value => ({ value, checked: false }))]));
+        .map(name => [name, ['yes', 'no', ''].map(value => ({ value, checked: false }))]));
     let customer = { id: 73, optinEmail: 'yes', optinPhone: 'no', optinPost: null };
     const values = () => ['Email', 'Phone', 'Post'].map(channel =>
         radios[`editOptin${channel}`].find(input => input.checked)?.value ?? null);
@@ -839,16 +839,17 @@ function testEditCustomerKeepsMissingPreferencesUnselected() {
         globalThis.kiwiLegacyCustomerSearchBridge = { getCurrentCustomer: () => customer };
         registerSubscriptionWorkflowSlice(createRouter());
         globalThis.editCustomer();
-        assert.deepEqual(values(), ['yes', 'no', null]);
+        assert.deepEqual(values(), ['yes', 'no', '']);
         customer = { id: 74, optinEmail: null, optinPhone: '', optinPost: undefined };
         globalThis.editCustomer();
-        assert.deepEqual(values(), [null, null, null]);
+        assert.deepEqual(values(), ['', '', '']);
+        radios.editOptinEmail[2].checked = false;
         radios.editOptinEmail[1].checked = true;
         globalThis.editCustomer();
-        assert.deepEqual(values(), ['no', null, null], 'reopening the same draft preserves a deliberate choice');
+        assert.deepEqual(values(), ['no', '', ''], 'reopening the same draft preserves a deliberate choice');
         clearFormDraft(form);
         globalThis.editCustomer();
-        assert.deepEqual(values(), [null, null, null], 'a fresh editor clears the previous draft');
+        assert.deepEqual(values(), ['', '', ''], 'a fresh editor clears the previous draft');
     } finally {
         globalThis.document = previousDocument;
         globalThis.kiwiLegacyCustomerSearchBridge = previousBridge;

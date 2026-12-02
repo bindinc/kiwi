@@ -338,6 +338,7 @@ const en = {
             "ncrvgids_4abb9def": "Ncrvguide",
             "ncrvgids_service_94a0b6dc": "NcrvGids Service",
             "nee_992443bb": "No",
+            "optin_unknown": "Unknown",
             "niet_ontvangen_1d136f53": "Not received",
             "niet_storen_7f6c03ee": "Do not disturb",
             "nieuw_abonnement_aanmaken_a7bddc25": "Create New Subscription",

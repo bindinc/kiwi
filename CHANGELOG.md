@@ -8,6 +8,10 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Added
+
+- Show an explicit Unknown choice for email, phone and direct marketing preferences in subscription signup and customer editing, and restore saved preferences before loading the offer when reopening an outbox subscription. [sc-208365]
+
 ### Fixed
 
 - Preserve customer search results and loaded subscription counts when switching customers, and restore the results with browser Back. [sc-208363]
