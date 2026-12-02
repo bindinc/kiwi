@@ -63,7 +63,7 @@ A modern, lightweight web interface for customer service agents to manage magazi
 
 ## Installation & Usage
 
-- Runs as a Symfony 7.4 LTS application on FrankenPHP 1.13.2 with PHP 8.5.12.
+- Runs as a Symfony 7.4 LTS application on FrankenPHP 1.14.0 with PHP 8.5.13.
 - Twig templates live under `templates/`.
 - Frontend source assets live under `assets/`.
 - The migration contract is documented in `docs/reference/symfony-migration-contract-matrix.md`.
@@ -424,14 +424,13 @@ make image-build
 The local image build uses the Dockerfile `prod` target so it matches the release runtime shape.
 
 The shared development and production stage uses
-`dunglas/frankenphp:1.13.2-php8.5.12-trixie` and requires PHP 8.5.12 or newer.
+`dunglas/frankenphp:1.14.0-php8.5.13-trixie` and requires PHP 8.5.13 or newer.
 Builds reject base images below that security baseline; CI also checks the PHP
 version in the final production image.
 
 The Debian runtime replaces the Alpine variant after the latter repeatedly
 exited with code 137 on BINK8S. A standalone Debian runtime remained healthy
-under the same CPU and memory limits. The PHP and FrankenPHP versions are
-unchanged.
+under the same CPU and memory limits.
 
 ## Data Storage
 
