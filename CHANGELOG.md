@@ -8,6 +8,10 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Fixed
+
+- Find Abel customers by customer number alone, including when their internal person ID differs. [sc-208429]
+
 ## [v1.0.48] - 2026-12-02
 
 ### Added

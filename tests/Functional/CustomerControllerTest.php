@@ -124,6 +124,47 @@ final class CustomerControllerTest extends WebTestCase
         self::assertStringNotContainsString('jane@example.org', json_encode($auditEvent['metadata'], \JSON_THROW_ON_ERROR));
     }
 
+    /** @dataProvider customerNumberSearchCases */
+    public function testReadCustomersByCustomerNumberAlone(string $number, array $content, array $expectedIds): void
+    {
+        $this->useSubscriptionApiClientSecrets([
+            'tvk' => [
+                'username' => 'tvk-user',
+                'password' => 'tvk-password',
+                'client_search' => 'yes',
+                'divisionid' => '14',
+            ],
+        ]);
+
+        $requests = [];
+        $responses = [$this->createTokenResponse('search-token'), $this->createSearchResponse($content)];
+        $httpClient = $this->createMockHttpClient($requests, $responses);
+        $client = $this->createAuthenticatedClient();
+        static::getContainer()->set(
+            AggregatedPersonSearchService::class,
+            $this->createAggregatedPersonSearchService($httpClient),
+        );
+
+        $client->request('GET', '/api/v1/persons', ['customerNumber' => $number]);
+
+        self::assertResponseIsSuccessful();
+        parse_str(parse_url($requests[1]['url'], PHP_URL_QUERY), $query);
+        self::assertSame($number, $query['personid'] ?? null);
+        self::assertSame('14', $query['divisionid'] ?? null);
+
+        $payload = json_decode($client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(count($expectedIds), $payload['total']);
+        self::assertSame($expectedIds, array_column($payload['items'], 'personId'));
+    }
+
+    public static function customerNumberSearchCases(): array
+    {
+        return [
+            'customer number differs from internal ID' => ['001234', [['personId' => '907', 'divisionId' => '14']], ['907']],
+            'unknown customer number' => ['009999', [], []],
+        ];
+    }
+
     public function testReadCustomersReturnsServiceUnavailableWhenSubscriptionSearchFails(): void
     {
         $this->useSubscriptionApiClientSecrets([
