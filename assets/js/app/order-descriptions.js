@@ -1,4 +1,4 @@
-import { subscriptionCodes, paymentCodes, invoiceCodes } from './abel-order-codes.js';
+import { subscriptionCodes, paymentCodes, invoiceCodes, terminationCodes } from './abel-order-codes.js';
 
 function sourceText(raw) {
     if (typeof raw !== 'string') return '';
@@ -9,6 +9,16 @@ function sourceText(raw) {
 function codeDescription(table, raw, description) {
     const code = sourceText(raw);
     return table.get(code.toUpperCase()) || sourceText(description) || code;
+}
+
+export function terminationReasonLabel(order) {
+    const code = sourceText(order.terminationReason);
+    const description = sourceText(order.terminationReasonDescription);
+    if (!code) return description;
+
+    const key = code.toUpperCase();
+    const label = description && description.toUpperCase() !== key ? description : terminationCodes.get(key);
+    return label ? code + ' – ' + label : code;
 }
 
 function commitmentLabel(code, label) {

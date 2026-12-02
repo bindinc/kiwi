@@ -126,6 +126,7 @@ const en = {
         "historyChange": "Change",
         "historyPeriod": "Validity period",
         "historyComplaint": "Complaint",
+        "historyAbelRecord": "Abel record",
         "historyIntermission": "Interruption",
         "historyPublication": "Publication",
         "historyMemo": "Memo",
