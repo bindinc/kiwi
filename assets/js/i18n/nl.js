@@ -1097,6 +1097,8 @@ const nl = {
         "resetComplete": "Klantwerksessie beëindigd. Klaar voor een nieuwe klant."
     },
     "search": {
+        "verifyAfterSelection": "IBAN en geboortedatum kun je na klantselectie controleren.",
+        "surnameFirstName": "Achternaam of achternaam, voornaam",
         "resultSummaryOne": "klant gevonden",
         "resultSummaryMany": "klanten gevonden",
         "allCustomers": "alle klanten",

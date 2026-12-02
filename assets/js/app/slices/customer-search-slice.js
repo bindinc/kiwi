@@ -1,7 +1,7 @@
 import { escapeText } from '../interface-icons.js';
 import { interfaceIcon, iconLabel } from '../interface-icons.js';
 import { getGlobalScope } from '../services.js';
-import { NAME_INSERTION_PREFIXES } from '../subscription-shared-helpers.js';
+import { matchesSearchName, matchesSearchHouse, searchPhoneDigits, NAME_INSERTION_PREFIXES } from '../subscription-shared-helpers.js';
 
 const searchState = {
     results: [],
@@ -232,8 +232,6 @@ function getSearchFilters() {
     const name = getElementValueById('searchName').toLowerCase().trim();
     const customerNumber = getElementValueById('searchCustomerNumber').trim();
     const email = getElementValueById('searchEmail').toLowerCase().trim();
-    const iban = getElementValueById('searchIban').toUpperCase().replace(/\s/g, '');
-    const birthDate = getElementValueById('searchBirthDate').trim();
     const phone = normalizePhone(getElementValueById('searchPhone'));
     const mandants = getSelectedValuesByName('searchMandants');
 
@@ -243,32 +241,9 @@ function getSearchFilters() {
         name,
         customerNumber,
         email,
-        iban,
-        birthDate,
         phone,
         mandants
     };
-}
-
-function matchesCustomerName(customer, nameQuery) {
-    if (!nameQuery) {
-        return true;
-    }
-
-    const firstName = String(customer.firstName || '').trim();
-    const middleName = String(customer.middleName || '').trim();
-    const lastName = String(customer.lastName || '').trim();
-
-    const nameCandidates = [
-        firstName,
-        lastName,
-        `${firstName} ${lastName}`,
-        middleName ? `${firstName} ${middleName} ${lastName}` : ''
-    ]
-        .filter(Boolean)
-        .map((value) => value.toLowerCase());
-
-    return nameCandidates.some((value) => value.includes(nameQuery));
 }
 
 function matchesCustomerPhone(customer, phoneQuery) {
@@ -276,8 +251,8 @@ function matchesCustomerPhone(customer, phoneQuery) {
         return true;
     }
 
-    const customerPhone = normalizePhone(customer.phone || '');
-    return customerPhone.includes(phoneQuery);
+    const customerPhone = searchPhoneDigits(customer.phone);
+    return customerPhone.includes(searchPhoneDigits(phoneQuery));
 }
 
 function matchesCustomerEmail(customer, emailQuery) {
@@ -298,23 +273,6 @@ function matchesCustomerNumber(customer, customerNumberQuery) {
     return String(reference || '').toLowerCase().includes(customerNumberQuery.toLowerCase());
 }
 
-function matchesCustomerIban(customer, ibanQuery) {
-    if (!ibanQuery) {
-        return true;
-    }
-
-    const customerIban = String(customer.iban || '').toUpperCase().replace(/\s/g, '');
-    return customerIban.includes(ibanQuery);
-}
-
-function matchesCustomerBirthDate(customer, birthDateQuery) {
-    if (!birthDateQuery) {
-        return true;
-    }
-
-    return String(customer.birthday || customer.birthDate || '') === birthDateQuery;
-}
-
 function matchesCustomerMandants(customer, mandants) {
     if (!Array.isArray(mandants) || mandants.length === 0) {
         return true;
@@ -333,16 +291,14 @@ function readSearchDisplayFilters() {
     const name = getElementValueById('searchName').trim();
     const customerNumber = getElementValueById('searchCustomerNumber').trim();
     const email = getElementValueById('searchEmail').trim();
-    const iban = getElementValueById('searchIban').trim();
-    const birthDate = getElementValueById('searchBirthDate').trim();
     const phone = getElementValueById('searchPhone').trim();
     const mandants = getSelectedValuesByName('searchMandants');
 
-    return { postalCode, houseNumber, name, customerNumber, email, iban, birthDate, phone, mandants };
+    return { postalCode, houseNumber, name, customerNumber, email, phone, mandants };
 }
 
 function buildSearchQueryLabel(filters = readSearchDisplayFilters()) {
-    const { postalCode, houseNumber, name, customerNumber, email, iban, birthDate, phone, mandants } = filters;
+    const { postalCode, houseNumber, name, customerNumber, email, phone, mandants } = filters;
 
     const labelParts = [];
 
@@ -358,12 +314,6 @@ function buildSearchQueryLabel(filters = readSearchDisplayFilters()) {
     }
     if (email) {
         labelParts.push(translateKey('search.emailFilterLabel', { email }, `E-mail: ${email}`));
-    }
-    if (iban) {
-        labelParts.push(translateKey('search.ibanFilterLabel', { iban }, `IBAN: ${iban}`));
-    }
-    if (birthDate) {
-        labelParts.push(translateKey('search.birthDateFilterLabel', { birthDate }, `Geboortedatum: ${birthDate}`));
     }
     if (phone) {
         labelParts.push(translateKey('search.phoneFilterLabel', { phone }, `Telefoon: ${phone}`));
@@ -486,12 +436,6 @@ function buildSearchParams(filters) {
     if (filters.email) {
         query.set('email', filters.email);
     }
-    if (filters.iban) {
-        query.set('iban', filters.iban);
-    }
-    if (filters.birthDate) {
-        query.set('birthDate', filters.birthDate);
-    }
     if (filters.phone) {
         query.set('phone', filters.phone);
     }
@@ -509,12 +453,10 @@ function buildSearchParams(filters) {
 function filterCustomersLocally(customers, filters) {
     return customers.filter((customer) => {
         const matchPostal = !filters.postalCode || String(customer.postalCode || '') === filters.postalCode;
-        const matchHouse = !filters.houseNumber || String(customer.houseNumber || '') === filters.houseNumber;
-        const matchName = matchesCustomerName(customer, filters.name);
+        const matchHouse = matchesSearchHouse(customer, filters.houseNumber);
+        const matchName = matchesSearchName(customer, filters.name);
         const matchCustomerNumber = matchesCustomerNumber(customer, filters.customerNumber);
         const matchEmail = matchesCustomerEmail(customer, filters.email);
-        const matchIban = matchesCustomerIban(customer, filters.iban);
-        const matchBirthDate = matchesCustomerBirthDate(customer, filters.birthDate);
         const matchPhone = matchesCustomerPhone(customer, filters.phone);
         const matchMandants = matchesCustomerMandants(customer, filters.mandants);
 
@@ -523,8 +465,6 @@ function filterCustomersLocally(customers, filters) {
             && matchName
             && matchCustomerNumber
             && matchEmail
-            && matchIban
-            && matchBirthDate
             && matchPhone
             && matchMandants;
     });
@@ -1109,8 +1049,6 @@ export function clearSearchResults() {
     clearSearchInputValue('searchCustomerNumber');
     clearSearchInputValue('searchPhone');
     clearSearchInputValue('searchEmail');
-    clearSearchInputValue('searchIban');
-    clearSearchInputValue('searchBirthDate');
 
     if (typeof document.querySelectorAll === 'function') {
         document.querySelectorAll('input[name="searchMandants"]:checked').forEach((input) => {

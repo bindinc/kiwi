@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\SubscriptionApi;
 
+use App\CustomerSearch\SearchFields;
 use App\Webabo\HupApiConfigProvider;
 use App\Webabo\HupApiCredential;
 
@@ -30,7 +31,7 @@ final class MultiCredentialPersonSearchService
         foreach ($this->findSearchableCredentials($allowedDivisionIds, $allowedMandants) as $credential) {
             try {
                 $credentialQuery = $this->buildCredentialQuery($queryParameters, $credential);
-                $payload = $this->personSearchClient->search($credentialQuery, $credential->name);
+                $payload = $this->searchCredential($credentialQuery, $credential->name);
 
                 $results[] = new CredentialPersonSearchResult($credential, $payload);
             } catch (\Throwable $exception) {
@@ -47,6 +48,44 @@ final class MultiCredentialPersonSearchService
         }
 
         return $results;
+    }
+
+    private function searchCredential(array $query, string $credentialName): array
+    {
+        $variants = SearchFields::phoneQueries((string) ($query['phone'] ?? ''));
+        if (1 === count($variants)) {
+            return $this->personSearchClient->search($query, $credentialName);
+        }
+
+        // Abel accepts a single phone string. A shared phone number can belong to several people.
+        $people = [];
+        $accepted = false;
+        $invalidFormat = null;
+        foreach ($variants as $phone) {
+            $query['phone'] = $phone;
+            try {
+                $page = $this->personSearchClient->search($query, $credentialName);
+            } catch (SubscriptionApiResponseException $error) {
+                if (400 !== $error->getStatusCode()) {
+                    throw $error;
+                }
+                $invalidFormat = $error;
+                continue;
+            }
+
+            $accepted = true;
+            foreach ($page['content'] ?? [] as $person) {
+                if (isset($person['personId'])) {
+                    $people[$person['personId']] = $person;
+                }
+            }
+        }
+
+        if (!$accepted && null !== $invalidFormat) {
+            throw $invalidFormat;
+        }
+
+        return ['content' => array_values($people)];
     }
 
     /**

@@ -71,6 +71,10 @@ final class CustomerController extends AbstractApiController
         );
 
         if ($this->aggregatedPersonSearchService->isAvailable()) {
+            if ('' !== trim($filters['iban']) || '' !== trim($filters['birthDate'])) {
+                throw new ApiProblemException(400, 'unsupported_customer_search_filter',
+                    'Zoeken op IBAN of geboortedatum wordt niet ondersteund. Gebruik bijvoorbeeld naam of klantnummer.');
+            }
             try {
                 $result = $this->aggregatedPersonSearchService->search(
                     $filters,

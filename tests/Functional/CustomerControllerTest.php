@@ -165,6 +165,75 @@ final class CustomerControllerTest extends WebTestCase
         ];
     }
 
+    /** @dataProvider abelSearchCases */
+    public function testAbelSearchFields(array $filters, array $expectedIds, int $status = 200): void
+    {
+        $this->useSubscriptionApiClientSecrets([
+            'test' => ['username' => 'reader', 'password' => 'fixture', 'client_search' => 'yes', 'divisionid' => '14'],
+        ]);
+        $people = [
+            ['personId' => '1', 'firstName' => 'Anna', 'name' => 'Van Dijk', 'postCode' => '1234AB', 'houseNo' => '12A', 'phone' => ['+31 6 00000000']],
+            ['personId' => '2', 'firstName' => 'Bert', 'name' => 'Van Dijk', 'postCode' => '1234AB', 'houseNo' => '12B'],
+            ['personId' => '3', 'firstName' => 'Cora', 'name' => 'Voorbeeld', 'postCode' => '1234AB', 'houseNo' => '120'],
+        ];
+        $phoneQueries = [];
+        $http = new MockHttpClient(function (string $method, string $url) use ($people, &$phoneQueries, $status, $filters) {
+            self::assertSame(200, $status, 'Unsupported filters must fail before contacting Abel.');
+            if ('POST' === $method) {
+                return $this->createTokenResponse('test-token');
+            }
+            parse_str(parse_url($url, PHP_URL_QUERY), $query);
+            self::assertSame('14', $query['divisionid']);
+            if (isset($filters['name']) && str_contains($filters['name'], ',')) {
+                [$last, $first] = array_map('trim', explode(',', $filters['name'], 2));
+                self::assertSame($last, $query['name']);
+                self::assertSame($first, $query['firstname']);
+            }
+            if (isset($query['phone'])) {
+                $phoneQueries[] = $query['phone'];
+                return $this->createSearchResponse(in_array($query['phone'], ['+31600000000', '0031600000000'], true) ? [$people[0]] : []);
+            }
+            $matches = array_filter($people, static function (array $person) use ($query): bool {
+                return (!isset($query['name']) || $person['name'] === $query['name'])
+                    && (!isset($query['firstname']) || $person['firstName'] === $query['firstname'])
+                    && (!isset($query['houseno']) || str_starts_with($person['houseNo'], $query['houseno']));
+            });
+            return $this->createSearchResponse(array_values($matches));
+        });
+        $client = $this->createAuthenticatedClient();
+        static::getContainer()->set(AggregatedPersonSearchService::class, $this->createAggregatedPersonSearchService($http));
+        $client->request('GET', '/api/v1/persons', $filters);
+        self::assertResponseStatusCodeSame($status);
+        $payload = json_decode($client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        if (400 === $status) {
+            self::assertSame('unsupported_customer_search_filter', $payload['error']['code']);
+            return;
+        }
+
+        if (isset($filters['phone'])) {
+            self::assertCount(3, array_unique($phoneQueries));
+        }
+        self::assertEqualsCanonicalizing($expectedIds, array_column($payload['items'], 'personId'));
+    }
+
+    public static function abelSearchCases(): array
+    {
+        return [
+            'surname' => [['name' => 'Van Dijk'], ['1', '2']],
+            'surname and given name' => [['name' => 'Van Dijk, Anna'], ['1']],
+            'unknown name' => [['name' => 'Van Dijk, Alice'], []],
+            'base number includes additions and excludes 120' => [['postalCode' => '1234AB', 'houseNumber' => '12'], ['1', '2']],
+            'specific addition' => [['houseNumber' => '12A'], ['1']],
+            'unknown addition' => [['houseNumber' => '12Z'], []],
+            'national phone' => [['phone' => '0600000000'], ['1']],
+            'international phone' => [['phone' => '+31 6 00000000'], ['1']],
+            'international dial prefix' => [['phone' => '0031 6 00000000'], ['1']],
+            'unknown phone' => [['phone' => '0600000001'], []],
+            'unsupported IBAN' => [['iban' => 'NL00TEST'], [], 400],
+            'unsupported birth date' => [['birthDate' => '2000-01-01', 'name' => 'Van Dijk'], [], 400],
+        ];
+    }
+
     public function testReadCustomersReturnsServiceUnavailableWhenSubscriptionSearchFails(): void
     {
         $this->useSubscriptionApiClientSecrets([

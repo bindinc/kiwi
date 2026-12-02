@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\CustomerSearch\SearchFields;
 use App\Http\ApiProblemException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
@@ -1241,7 +1242,7 @@ final class PocStateService
         $normalizedEmail = strtolower(trim($email));
         $normalizedIban = strtoupper(preg_replace('/\s+/', '', trim($iban)) ?? '');
         $normalizedBirthDate = strtolower(trim($birthDate));
-        $normalizedPhone = preg_replace('/\D+/', '', $phone) ?? '';
+        $normalizedPhone = SearchFields::phoneDigits($phone);
         $normalizedMandants = array_filter(array_map(
             static fn (string $mandant): string => strtoupper(preg_replace('/[^A-Z0-9]/', '', trim($mandant)) ?? ''),
             explode(',', $mandants),
@@ -1262,34 +1263,17 @@ final class PocStateService
                 return false;
             }
 
-            if ('' !== $normalizedHouse && (string) ($customer['houseNumber'] ?? '') !== $normalizedHouse) {
+            $house = trim(($customer['houseNumber'] ?? '').' '.($customer['houseNumberAddition'] ?? ''));
+            if (!SearchFields::matchesHouseNumber($house, $normalizedHouse)) {
                 return false;
             }
 
-            if ('' !== $normalizedName) {
-                $candidates = [
-                    (string) ($customer['firstName'] ?? ''),
-                    (string) ($customer['lastName'] ?? ''),
-                    trim(sprintf('%s %s', (string) ($customer['firstName'] ?? ''), (string) ($customer['lastName'] ?? ''))),
-                    trim(sprintf(
-                        '%s %s %s',
-                        (string) ($customer['firstName'] ?? ''),
-                        (string) ($customer['middleName'] ?? ''),
-                        (string) ($customer['lastName'] ?? ''),
-                    )),
-                ];
-
-                $matched = false;
-                foreach ($candidates as $candidate) {
-                    if (str_contains(strtolower($candidate), $normalizedName)) {
-                        $matched = true;
-                        break;
-                    }
-                }
-
-                if (!$matched) {
-                    return false;
-                }
+            $first = (string) ($customer['firstName'] ?? '');
+            $last = (string) ($customer['lastName'] ?? '');
+            $surname = trim(($customer['middleName'] ?? '').' '.$last);
+            if (!SearchFields::matchesName($first, $surname, $normalizedName)
+                && !SearchFields::matchesName($first, $last, $normalizedName)) {
+                return false;
             }
 
             if ('' !== $normalizedCustomerNumber) {
@@ -1330,7 +1314,7 @@ final class PocStateService
             }
 
             if ('' !== $normalizedPhone) {
-                $customerPhone = preg_replace('/\D+/', '', (string) ($customer['phone'] ?? '')) ?? '';
+                $customerPhone = SearchFields::phoneDigits((string) ($customer['phone'] ?? ''));
                 if (!str_contains($customerPhone, $normalizedPhone)) {
                     return false;
                 }
