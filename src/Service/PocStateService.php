@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\CustomerSearch\CustomerNameQuery;
 use App\CustomerSearch\SearchFields;
 use App\Http\ApiProblemException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -1237,7 +1238,8 @@ final class PocStateService
     ): array {
         $normalizedPostal = strtoupper(trim($postalCode));
         $normalizedHouse = trim($houseNumber);
-        $normalizedName = strtolower(trim($name));
+        $nameQuery = CustomerNameQuery::parse($name);
+        $normalizedName = mb_strtolower(trim($name));
         $normalizedCustomerNumber = strtolower(trim($customerNumber));
         $normalizedEmail = strtolower(trim($email));
         $normalizedIban = strtoupper(preg_replace('/\s+/', '', trim($iban)) ?? '');
@@ -1251,6 +1253,7 @@ final class PocStateService
         $filtered = array_values(array_filter($customers, static function (array $customer) use (
             $normalizedPostal,
             $normalizedHouse,
+            $nameQuery,
             $normalizedName,
             $normalizedCustomerNumber,
             $normalizedEmail,
@@ -1271,8 +1274,9 @@ final class PocStateService
             $first = (string) ($customer['firstName'] ?? '');
             $last = (string) ($customer['lastName'] ?? '');
             $surname = trim(($customer['middleName'] ?? '').' '.$last);
-            if (!SearchFields::matchesName($first, $surname, $normalizedName)
-                && !SearchFields::matchesName($first, $last, $normalizedName)) {
+            $initials = (string) ($customer['initials'] ?? '');
+            $matchesFirst = str_contains(mb_strtolower($first), $normalizedName);
+            if (!$matchesFirst && !$nameQuery->matches($first, $surname, $initials)) {
                 return false;
             }
 

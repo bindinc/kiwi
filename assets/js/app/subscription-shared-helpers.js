@@ -129,17 +129,25 @@ export function matchesSearchHouse(person, query) {
 }
 
 export function matchesSearchName(person, query) {
-    const name = String(query || '').trim().toLowerCase();
+    const name = String(query || '').trim().replace(/\s+/gu, ' ');
     const first = String(person.firstName || '').toLowerCase();
-    const surname = [person.middleName, person.lastName].filter(Boolean).join(' ').toLowerCase();
-    if (name.includes(',')) {
-        const comma = name.indexOf(',');
-        const last = name.slice(0, comma);
-        const given = name.slice(comma + 1);
-        return surname.includes(last.trim()) && first.includes(given.trim());
+    const last = String(person.lastName || '').toLowerCase();
+    const surname = [person.middleName, last].filter(Boolean).join(' ').toLowerCase();
+    const initials = String(person.initials || '').replace(/[. ]/g, '').toUpperCase();
+
+    function matchesParts(given, family) {
+        if (!surname.includes(family.toLowerCase())) return false;
+        if (first.includes(given.toLowerCase())) return true;
+        const letters = given.replace(/[. ]/g, '').toUpperCase();
+        const looksLikeInitials = /^(?:\p{L}[. ]+)+\p{L}?$/u.test(given) || /^\p{Lu}{2,4}$/u.test(given) || /^\p{L}$/u.test(given);
+        return looksLikeInitials && initials.startsWith(letters);
     }
-    return [first, surname, first + ' ' + surname, first + ' ' + (person.lastName || '').toLowerCase()]
-        .some(candidate => candidate.includes(name));
+
+    const comma = name.indexOf(',');
+    if (comma !== -1) return matchesParts(name.slice(comma + 1).trim(), name.slice(0, comma).trim());
+    if (first.includes(name.toLowerCase()) || surname.includes(name.toLowerCase())) return true;
+    const words = name.split(' ');
+    return words.some((_, i) => i > 0 && matchesParts(words.slice(0, i).join(' '), words.slice(i).join(' ')));
 }
 
 const legacySubscriptionHelpers = Object.freeze({

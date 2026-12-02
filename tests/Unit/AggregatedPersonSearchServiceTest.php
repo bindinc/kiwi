@@ -335,7 +335,7 @@ final class AggregatedPersonSearchServiceTest extends TestCase
         $multiCredentialSearchService = new MultiCredentialPersonSearchService($configProvider, $personSearchClient);
         $normalizer = new PersonSearchResultNormalizer();
 
-        return new AggregatedPersonSearchService($configProvider, $multiCredentialSearchService, $normalizer);
+        return new AggregatedPersonSearchService($configProvider, $multiCredentialSearchService, $normalizer, $personSearchClient);
     }
 
     private function createTokenResponse(string $accessToken): MockResponse

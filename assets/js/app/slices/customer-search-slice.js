@@ -229,7 +229,7 @@ function setElementDisplay(element, displayValue) {
 function getSearchFilters() {
     const postalCode = getElementValueById('searchPostalCode').toUpperCase().trim();
     const houseNumber = getElementValueById('searchHouseNumber').trim();
-    const name = getElementValueById('searchName').toLowerCase().trim();
+    const name = getElementValueById('searchName').trim();
     const customerNumber = getElementValueById('searchCustomerNumber').trim();
     const email = getElementValueById('searchEmail').toLowerCase().trim();
     const phone = normalizePhone(getElementValueById('searchPhone'));
@@ -701,7 +701,7 @@ function renderCustomerRow(customer) {
         <tr class="result-row${selected ? ' is-selected' : ''}"${selected ? ' aria-current="true"' : ''} data-action="select-customer" ${sourceAttribute} data-arg-customer-id="${customer.id}">
             <td class="result-row-lastname" data-feedback-sensitive="name">${lastNameSection}${mandantBadgeMarkup}</td>
             <td class="result-row-initials">
-                <div class="result-initials-content"><span class="initials-value" data-feedback-sensitive="name">${initials}</span></div>
+                <div class="result-initials-content"><span class="initials-value" data-feedback-sensitive="name">${escapeText(initials)}</span></div>
             </td>
             <td class="result-row-address" data-feedback-sensitive="address">
                 <span>${customer.address}</span><br>
