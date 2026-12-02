@@ -105,6 +105,8 @@ final class AggregatedPersonSearchService
             'postcode' => $this->normalizeNullableString($filters['postalCode'] ?? null),
             'houseno' => $this->normalizeNullableString($filters['houseNumber'] ?? null),
             'name' => $this->normalizeNullableString($filters['name'] ?? null),
+            // PPA searches the customer number via personid. Its results only identify the person by internal ID.
+            'personid' => $this->normalizeNullableString($filters['customerNumber'] ?? null),
             'phone' => $this->normalizeNullableString($filters['phone'] ?? null),
             'email' => $this->normalizeNullableString($filters['email'] ?? null),
         ];
@@ -112,7 +114,7 @@ final class AggregatedPersonSearchService
 
     /**
      * @param array<string, string> $filters
-     * @return array{postalCode:string, houseNumber:string, name:string, customerNumber:string, email:string, iban:string, birthDate:string, phone:string}
+     * @return array{postalCode:string, houseNumber:string, name:string, email:string, iban:string, birthDate:string, phone:string}
      */
     private function normalizeFilters(array $filters): array
     {
@@ -120,7 +122,6 @@ final class AggregatedPersonSearchService
             'postalCode' => $this->normalizePostalCode($filters['postalCode'] ?? null),
             'houseNumber' => $this->normalizeCaseInsensitiveString($filters['houseNumber'] ?? null),
             'name' => $this->normalizeCaseInsensitiveString($filters['name'] ?? null),
-            'customerNumber' => $this->normalizeCaseInsensitiveString($filters['customerNumber'] ?? null),
             'email' => $this->normalizeCaseInsensitiveString($filters['email'] ?? null),
             'iban' => $this->normalizeIban($filters['iban'] ?? null),
             'birthDate' => $this->normalizeCaseInsensitiveString($filters['birthDate'] ?? null),
@@ -130,7 +131,7 @@ final class AggregatedPersonSearchService
 
     /**
      * @param array<string, mixed> $rawPerson
-     * @param array{postalCode:string, houseNumber:string, name:string, customerNumber:string, email:string, iban:string, birthDate:string, phone:string} $filters
+     * @param array{postalCode:string, houseNumber:string, name:string, email:string, iban:string, birthDate:string, phone:string} $filters
      */
     private function matchesRawPersonAgainstFilters(array $rawPerson, array $filters): bool
     {
@@ -139,7 +140,6 @@ final class AggregatedPersonSearchService
         $matchesHouseNumber = '' === $filters['houseNumber']
             || $this->normalizeCaseInsensitiveString($rawPerson['houseNo'] ?? null) === $filters['houseNumber'];
         $matchesName = $this->matchesNameFilter($rawPerson, $filters['name']);
-        $matchesCustomerNumber = $this->matchesCustomerNumberFilter($rawPerson, $filters['customerNumber']);
         $matchesEmail = $this->matchesEmailFilter($rawPerson, $filters['email']);
         $matchesIban = $this->matchesIbanFilter($rawPerson, $filters['iban']);
         $matchesBirthDate = $this->matchesBirthDateFilter($rawPerson, $filters['birthDate']);
@@ -148,7 +148,6 @@ final class AggregatedPersonSearchService
         return $matchesPostalCode
             && $matchesHouseNumber
             && $matchesName
-            && $matchesCustomerNumber
             && $matchesEmail
             && $matchesIban
             && $matchesBirthDate
@@ -189,30 +188,6 @@ final class AggregatedPersonSearchService
 
         foreach ($this->normalizeStringList($rawPhoneNumbers, [$this, 'normalizePhone']) as $phoneNumber) {
             if (str_contains($phoneNumber, $phoneFilter)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param array<string, mixed> $rawPerson
-     */
-    private function matchesCustomerNumberFilter(array $rawPerson, string $customerNumberFilter): bool
-    {
-        if ('' === $customerNumberFilter) {
-            return true;
-        }
-
-        $candidates = [
-            $this->normalizeCaseInsensitiveString($rawPerson['personId'] ?? null),
-            $this->normalizeCaseInsensitiveString($rawPerson['personNumber'] ?? null),
-            $this->normalizeCaseInsensitiveString($rawPerson['rId'] ?? null),
-        ];
-
-        foreach ($candidates as $candidate) {
-            if ('' !== $candidate && str_contains($candidate, $customerNumberFilter)) {
                 return true;
             }
         }
