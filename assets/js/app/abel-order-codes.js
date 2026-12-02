@@ -161,3 +161,35 @@ export const paymentCodes = new Map([
     ["IDEAL", "Ideal"],
     ["MC", "Bancontact"],
 ]);
+
+// Abel cancellation instructions (Confluence 135659521 and 135200771).
+// Later reason codes: SC-191633 (H), SC-199580 (WA), SC-205958 (TW), SC-207742 (GG).
+export const terminationCodes = new Map([
+    ['A', 'Adres onbekend'],
+    ['B', 'Bezorging'],
+    ['BL', 'Blijtijds'],
+    ['D', 'Te duur / veranderde financiële situatie'],
+    ['F', 'Foutieve invoer / valse opgave'],
+    ['G', 'Omzetten naar een andere gids'],
+    ['GG', 'Gebruikt gids niet meer'],
+    ['H', 'Herroeping'],
+    ['I', 'Ontevreden over inhoud gids / lidmaatschap'],
+    ['L', 'Ontevreden over omroepbeleid / programma’s'],
+    ['M', 'Andere media (krant, EPG, website)'],
+    ['N', 'Geen reden opgegeven'],
+    ['O', 'Overlijden'],
+    ['P', 'Verzorgingshuis / ziekenhuis / emigratie'],
+    ['PV', 'Prijsverhoging'],
+    ['S', 'Ontevreden over service'],
+    ['SP', 'Spoorboekje'],
+    ['T', 'Dubbel abonnement / lidmaatschap'],
+    ['TW', 'Tweewekelijks'],
+    ['U', 'Uitzondering lidmaatschap direct'],
+    ['V', 'Verzamelnota, Grouped'],
+    ['VU', 'Op verzoek van uitgever'],
+    ['W', 'Open saldo'],
+    ['WA', 'Wil actie'],
+    ['X', 'Automatische stop'],
+    ['Y', 'Gratis, cadeau, overname gids'],
+    ['Z', 'Automatische stop na actieperiode (maand)']
+]);

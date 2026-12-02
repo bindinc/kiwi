@@ -1,4 +1,4 @@
-import { orderDescriptions } from './order-descriptions.js';
+import { orderDescriptions, terminationReasonLabel } from './order-descriptions.js';
 
 export const historyPageSize = 50;
 export const historyRequestBudget = 12;
@@ -155,7 +155,7 @@ export function subscriptionHistory(periods, activeOrder, sources, today, label)
         const start = historyDate(order.terminationDate);
         if (!start) continue;
         events.push({
-            key: order, order, start, future: start > today, kind: 'termination', entry: { label: order.terminationReason }
+            key: order, order, start, future: start > today, kind: 'termination', entry: { label: terminationReasonLabel(order) }
         });
     }
     events.sort((a, b) => compareText(b.start, a.start));

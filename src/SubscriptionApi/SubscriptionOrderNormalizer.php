@@ -105,6 +105,7 @@ final class SubscriptionOrderNormalizer
             ...self::displayTerms($order),
             'priceGroup' => $billing['price']['name'] ?? null,
             'terminationReason' => $order['termination']['type']['name'] ?? null,
+            'terminationReasonDescription' => $order['termination']['type']['description'] ?? null,
             'terminationDate' => $this->normalizeDateString($order['termination']['terminationDate'] ?? null),
             'payer' => $isOwnAccount ? 'self' : $payerNumber,
             'conversionType' => $item['conversion']['conversionType']['name'] ?? null,

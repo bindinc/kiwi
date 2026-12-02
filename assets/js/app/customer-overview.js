@@ -1,4 +1,4 @@
-import { orderDescriptions } from './order-descriptions.js';
+import { orderDescriptions, terminationReasonLabel } from './order-descriptions.js';
 import { subscriptionPeriods } from './subscription-periods.js';
 import {
     createHistoryLoader, historyDate, historyPageSize, historySources, historyTerms, subscriptionHistory
@@ -85,7 +85,7 @@ function publicationTerms(sub, customer, today, descriptions) {
     const billing = [
         term(
             'reason',
-            sub.terminationReason || (sub.status === 'cancelled' || sub.terminationDate ? null : '—')
+            terminationReasonLabel(sub) || (sub.status === 'cancelled' || sub.terminationDate ? null : '—')
         ),
         term('payment', descriptions.payment),
         term('rhythm', descriptions.rhythm),
