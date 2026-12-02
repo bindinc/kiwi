@@ -42,8 +42,50 @@ async function saveAndRead(page) {
     const body = await response.json();
     const details = await page.evaluate(id => window.kiwiApi.get(`/api/v1/outbox-sessions/${id}`,
         { skipCustomerContext: true }), body.outbox.id);
-    return { sent: response.request().postDataJSON(),
+    return { sessionId: body.outbox.id, sent: response.request().postDataJSON(),
         saved: details.changes.find(change => change.operation === 'subscription.create').arguments[0] };
+}
+
+async function openSavedChange(page, sessionId, buttonName) {
+    if (!await page.locator('#subscriptionQueuePanel').isVisible()) {
+        await page.locator('[data-action="toggle-subscription-queue-info"]').click();
+    }
+    const row = page.locator(`.session-outbox-item[data-session-id="${sessionId}"]`);
+    await row.locator('[data-outbox-control="customer"]').click();
+    await page.waitForFunction(() => document.getElementById('sessionOutboxStatus').textContent.includes('heropend'));
+    const changes = page.locator('#customerSessionChanges');
+    if (!await changes.evaluate(element => element.open)) await changes.locator('summary').click();
+
+    const edit = changes.getByRole('button', { name: buttonName });
+    await edit.locator('..').hover();
+    await edit.click();
+}
+
+async function verifyDelayedSubscriptionReopen(page, sessionId, prefix) {
+    const combinationUrl = '**/SC208365-SMOKE/salescodecombinations*';
+    let releaseResponse;
+    const pendingResponse = new Promise(resolve => { releaseResponse = resolve; });
+    await page.route(combinationUrl, async route => {
+        await pendingResponse;
+        await route.fulfill({ json: { items: [{ key: 'OL', codes: ['OL'], label: 'Online' }] } });
+    }, { times: 1 });
+
+    try {
+        await Promise.all([
+            page.waitForRequest(combinationUrl),
+            openSavedChange(page, sessionId, 'Nieuw abonnement bewerken')
+        ]);
+        assert.deepEqual(await preferences(page), ['yes', 'no', ''], 'saved choices appear while loading');
+        const unknownEmail = page.locator('[name="subOptinEmail"][value=""]');
+        assert.equal(await unknownEmail.isEnabled(), true, 'the saved new recipient is editable');
+        await page.waitForFunction(() => document.getElementById('toast').getBoundingClientRect().top >= window.innerHeight);
+        await page.locator('.subscription-consent-block').screenshot({ path: `${evidence}/${prefix}-outbox-loading.png` });
+        await unknownEmail.check();
+    } finally {
+        releaseResponse();
+    }
+    await page.waitForFunction(() => window.kiwiWerfsleutelSlice.getSelection().selectedChannel === 'OL');
+    assert.deepEqual(await preferences(page), ['', 'no', ''], 'finishing the restore preserves the edit');
 }
 
 async function verifyCustomerEdit(page, prefix) {
@@ -75,17 +117,7 @@ async function verifyCustomerEdit(page, prefix) {
         const savedCustomer = saved.customers.find(customer => Number(customer.id) === 1);
         assert.deepEqual([savedCustomer.optinEmail, savedCustomer.optinPhone, savedCustomer.optinPost], expected);
 
-        if (!await page.locator('#subscriptionQueuePanel').isVisible()) {
-            await page.locator('[data-action="toggle-subscription-queue-info"]').click();
-        }
-        const row = page.locator(`.session-outbox-item[data-session-id="${saved.id}"]`);
-        await row.locator('[data-outbox-control="customer"]').click();
-        await page.waitForFunction(() => document.getElementById('sessionOutboxStatus').textContent.includes('heropend'));
-        const changes = page.locator('#customerSessionChanges');
-        if (!await changes.evaluate(element => element.open)) await changes.locator('summary').click();
-        const edit = changes.getByRole('button', { name: 'Klantgegevens bewerken' });
-        await edit.locator('..').hover();
-        await edit.click();
+        await openSavedChange(page, saved.id, 'Klantgegevens bewerken');
         await page.locator('#editCustomerForm').waitFor({ state: 'visible' });
         assert.deepEqual(await preferences(page, 'edit'), expected.map(value => value ?? ''));
         return saved;
@@ -201,11 +233,7 @@ try {
             assert.equal(result.saved.requester.person.optinEmail, null);
             assert.equal(result.saved.requester.person.optinPhone, null);
             assert.equal(result.saved.requester.person.optinPost, null);
-            await page.evaluate(saved => {
-                window.showNewSubscription();
-                window.kiwiSubscriptionRoleRuntime.restoreOutboxSubscriptionRoles(saved);
-            }, result.saved);
-            assert.deepEqual(await preferences(page), ['yes', 'no', ''], 'stored choices survive rebuilding the role editors');
+            await verifyDelayedSubscriptionReopen(page, result.sessionId, prefix);
 
             await page.evaluate(async () => {
                 await window.kiwiCustomerWorkSession.endCustomerWorkSession();

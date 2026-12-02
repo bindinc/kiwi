@@ -262,12 +262,10 @@ async function openChangeEditor(item, change) {
         for (const input of document.getElementsByName('subPayment')) {
             input.checked = input.value === String(subscription.paymentMethod);
         }
-        try {
-            await window.kiwiWerfsleutelSlice.restoreOutboxOffer(payload.offer);
-            await window.kiwiSubscriptionStartDates?.restore({ ...payload.offer, variantCode: subscription.variantCode });
-        } finally {
-            window.kiwiSubscriptionRoleRuntime.restoreOutboxSubscriptionRoles(payload);
-        }
+        // Restore the editable recipient fields before the catalog can yield to user input.
+        window.kiwiSubscriptionRoleRuntime.restoreOutboxSubscriptionRoles(payload);
+        await window.kiwiWerfsleutelSlice.restoreOutboxOffer(payload.offer);
+        await window.kiwiSubscriptionStartDates?.restore({ ...payload.offer, variantCode: subscription.variantCode });
         return;
     }
     const dialog = node('sessionOutboxEditor');

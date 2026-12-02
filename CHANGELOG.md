@@ -10,7 +10,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Added
 
-- Show an explicit Unknown choice for email, phone and direct marketing preferences in subscription signup and customer editing. [sc-208365]
+- Show an explicit Unknown choice for email, phone and direct marketing preferences in subscription signup and customer editing, and restore saved preferences before loading the offer when reopening an outbox subscription. [sc-208365]
 
 ### Fixed
 
