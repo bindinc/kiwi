@@ -2201,7 +2201,25 @@ select option {
     font-weight: var(--weight-medium);
     overflow-wrap: anywhere;
 }
-.record-timeline-memo { white-space: pre-wrap; }
+.record-timeline-note {
+    display: grid;
+    gap: var(--space-1);
+    max-inline-size: 70ch;
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-info);
+    border-inline-start: 3px solid var(--action);
+    border-radius: var(--radius-md);
+}
+.record-timeline-note-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.record-timeline-memo {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
 .record-timeline-event-title { font-weight: var(--weight-medium); }
 #customerRecordHistory .record-timeline-details {
     padding: 0;

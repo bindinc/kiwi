@@ -126,6 +126,7 @@ const nl = {
         "historyChange": "Wijziging",
         "historyPeriod": "Geldigheidsperiode",
         "historyComplaint": "Klacht",
+        "historyAbelRecord": "Registratie in Abel",
         "historyIntermission": "Onderbreking",
         "historyPublication": "Uitgave",
         "historyMemo": "Memo",
