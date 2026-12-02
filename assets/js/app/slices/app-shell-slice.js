@@ -604,9 +604,7 @@ export function resetCustomerWorkspace({ preserveSearch = false } = {}) {
             'searchHouseNumber',
             'searchCustomerNumber',
             'searchPhone',
-            'searchEmail',
-            'searchIban',
-            'searchBirthDate'
+            'searchEmail'
         ];
         searchFieldIds.forEach(clearInputValue);
         callDependency(dependencies, 'setAdditionalFiltersOpen', [false]);

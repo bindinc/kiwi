@@ -118,7 +118,34 @@ export function getSubscriptionDurationDisplay(subscription) {
     return 'Oude prijsstructuur';
 }
 
+export function searchPhoneDigits(value) {
+    return String(value || '').replace(/\D/g, '').replace(/^(?:0031|31)([1-9]\d{8})$/, '0$1');
+}
+
+export function matchesSearchHouse(person, query) {
+    const house = [person.houseNumber, person.houseNumberAddition].filter(Boolean).join(' ').trim().toUpperCase();
+    const requested = String(query || '').trim().toUpperCase();
+    return !requested || requested === house || house.match(/^\d+/)?.[0] === requested;
+}
+
+export function matchesSearchName(person, query) {
+    const name = String(query || '').trim().toLowerCase();
+    const first = String(person.firstName || '').toLowerCase();
+    const surname = [person.middleName, person.lastName].filter(Boolean).join(' ').toLowerCase();
+    if (name.includes(',')) {
+        const comma = name.indexOf(',');
+        const last = name.slice(0, comma);
+        const given = name.slice(comma + 1);
+        return surname.includes(last.trim()) && first.includes(given.trim());
+    }
+    return [first, surname, first + ' ' + surname, first + ' ' + (person.lastName || '').toLowerCase()]
+        .some(candidate => candidate.includes(name));
+}
+
 const legacySubscriptionHelpers = Object.freeze({
+    matchesSearchName,
+    matchesSearchHouse,
+    searchPhoneDigits,
     MIN_SUB_NUMBER,
     MAX_SUB_NUMBER,
     NAME_INSERTION_PREFIXES,

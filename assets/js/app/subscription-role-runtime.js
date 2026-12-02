@@ -558,8 +558,6 @@ function getSubscriptionRoleConfig(role) {
             searchQueryId: 'recipientSearchQuery',
             searchCustomerNumberId: 'recipientSearchCustomerNumber',
             searchEmailId: 'recipientSearchEmail',
-            searchIbanId: 'recipientSearchIban',
-            searchBirthDateId: 'recipientSearchBirthDate',
             searchPhoneId: 'recipientSearchPhone',
             searchButtonId: 'recipientSearchButton',
             searchResultsId: 'recipientSearchResults',
@@ -582,8 +580,6 @@ function getSubscriptionRoleConfig(role) {
             searchQueryId: 'requesterSearchQuery',
             searchCustomerNumberId: 'requesterSearchCustomerNumber',
             searchEmailId: 'requesterSearchEmail',
-            searchIbanId: 'requesterSearchIban',
-            searchBirthDateId: 'requesterSearchBirthDate',
             searchPhoneId: 'requesterSearchPhone',
             searchButtonId: 'requesterSearchButton',
             searchResultsId: 'requesterSearchResults',
@@ -2069,10 +2065,6 @@ function normalizeSubscriptionRolePostalCode(value) {
     return String(value || '').replace(/\s+/g, '').toUpperCase();
 }
 
-function normalizeSubscriptionRoleIban(value) {
-    return String(value || '').replace(/\s+/g, '').toUpperCase();
-}
-
 function readSubscriptionRoleSearchFilters(cfg) {
     return {
         postalCode: normalizeSubscriptionRolePostalCode(readSubscriptionRoleSearchValue(cfg.searchPostalCodeId)),
@@ -2080,8 +2072,6 @@ function readSubscriptionRoleSearchFilters(cfg) {
         name: normalizeRoleSearchQuery(readSubscriptionRoleSearchValue(cfg.searchQueryId)),
         customerNumber: readSubscriptionRoleSearchValue(cfg.searchCustomerNumberId),
         email: readSubscriptionRoleSearchValue(cfg.searchEmailId).toLowerCase(),
-        iban: normalizeSubscriptionRoleIban(readSubscriptionRoleSearchValue(cfg.searchIbanId)),
-        birthDate: readSubscriptionRoleSearchValue(cfg.searchBirthDateId),
         phone: normalizePhone(readSubscriptionRoleSearchValue(cfg.searchPhoneId))
     };
 }
@@ -2106,43 +2096,30 @@ function appendSubscriptionRolePersonSearchFilters(params, filters) {
     if (filters.email) {
         params.set('email', filters.email);
     }
-    if (filters.iban) {
-        params.set('iban', filters.iban);
-    }
-    if (filters.birthDate) {
-        params.set('birthDate', filters.birthDate);
-    }
     if (filters.phone) {
         params.set('phone', filters.phone);
     }
 }
 
 function personMatchesSubscriptionRoleFilters(person, filters) {
-    const name = buildPersonDisplayName(person).toLowerCase();
+    const helpers = getSubscriptionRuntimeGlobalScope()[LEGACY_SUBSCRIPTION_HELPERS_NAMESPACE];
     const reference = resolvePersonReferenceValue(person).toLowerCase();
     const postalCode = normalizeSubscriptionRolePostalCode(person.postalCode || '');
-    const houseNumber = String(person.houseNumber || '').trim();
     const email = String(person.email || '').toLowerCase();
-    const iban = normalizeSubscriptionRoleIban(person.iban || '');
-    const birthDate = String(person.birthday || person.birthDate || '').trim();
-    const phone = normalizePhone(person.phone || '');
+    const phone = helpers.searchPhoneDigits(person.phone);
 
     const matchesPostalCode = !filters.postalCode || postalCode === filters.postalCode;
-    const matchesHouseNumber = !filters.houseNumber || houseNumber === filters.houseNumber;
-    const matchesName = !filters.name || name.includes(filters.name);
+    const matchesHouseNumber = helpers.matchesSearchHouse(person, filters.houseNumber);
+    const matchesName = helpers.matchesSearchName(person, filters.name);
     const matchesCustomerNumber = !filters.customerNumber || reference.includes(filters.customerNumber.toLowerCase());
     const matchesEmail = !filters.email || email.includes(filters.email);
-    const matchesIban = !filters.iban || iban.includes(filters.iban);
-    const matchesBirthDate = !filters.birthDate || birthDate === filters.birthDate;
-    const matchesPhone = !filters.phone || phone.includes(filters.phone);
+    const matchesPhone = !filters.phone || phone.includes(helpers.searchPhoneDigits(filters.phone));
 
     return matchesPostalCode
         && matchesHouseNumber
         && matchesName
         && matchesCustomerNumber
         && matchesEmail
-        && matchesIban
-        && matchesBirthDate
         && matchesPhone;
 }
 
@@ -2456,8 +2433,6 @@ function initializeSubscriptionRolesForForm() {
             cfg.searchQueryId,
             cfg.searchCustomerNumberId,
             cfg.searchEmailId,
-            cfg.searchIbanId,
-            cfg.searchBirthDateId,
             cfg.searchPhoneId
         ].forEach((elementId) => {
             const input = document.getElementById(elementId);

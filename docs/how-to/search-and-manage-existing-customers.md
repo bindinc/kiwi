@@ -7,14 +7,15 @@ Gebruik deze werkwijze om een bestaande klant op te zoeken, het klantprofiel te 
 ## Benodigdheden
 
 - Toegang tot Kiwi.
-- Minimaal één bekend klantgegeven, zoals postcode en huisnummer, naam, klantnummer, e-mailadres, IBAN, geboortedatum of telefoonnummer.
+- Minimaal één bekend klantgegeven, zoals postcode en huisnummer, naam, klantnummer, e-mailadres of telefoonnummer.
 
 ## Stappen
 
 ### Een bestaande klant zoeken
 
 1. Ga in het linkerpaneel naar **Klant Zoeken**.
-2. Vul de bekende zoekgegevens in. Postcode en huisnummer staan direct in beeld. Open **Additionele filters** om te zoeken op naam, klantnummer, e-mailadres, IBAN, geboortedatum, telefoonnummer of mandant.
+2. Vul de bekende zoekgegevens in. Postcode en huisnummer staan direct in beeld. Open **Additionele filters** om te zoeken op naam, klantnummer, e-mailadres, telefoonnummer of mandant.
+   Gebruik bij naam bijvoorbeeld **Van Dijk** of **Van Dijk, Anna**. Een huisnummer zonder toevoeging vindt ook adressen met die toevoeging. IBAN en geboortedatum kun je controleren nadat je een klant hebt geselecteerd.
 3. Kies eventueel een of meer mandanten om de zoekopdracht te beperken.
 4. Selecteer **Zoeken** of druk in een zoekveld op Enter.
 5. Controleer de resultaten in het middenpaneel. De lijst toont onder andere naam, adres, abonnementen en abonnee- of klantnummer.

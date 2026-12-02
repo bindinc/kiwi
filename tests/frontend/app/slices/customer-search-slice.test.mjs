@@ -651,8 +651,8 @@ function testBuildSearchParamsIncludesEmailFilter() {
 
     assert.equal(params.get('customerNumber'), '11860448');
     assert.equal(params.get('email'), 'klant@example.org');
-    assert.equal(params.get('iban'), 'NL00BANK0123456789');
-    assert.equal(params.get('birthDate'), '1980-07-22');
+    assert.equal(params.get('iban'), null);
+    assert.equal(params.get('birthDate'), null);
     assert.equal(params.get('mandants'), 'KRONCRV,HMC');
     assert.equal(params.get('page'), '1');
     assert.equal(params.get('pageSize'), '200');
@@ -741,8 +741,8 @@ function testBuildSearchQueryLabelIncludesEmailAndPhone() {
         assert.equal(label.includes('Klantnummer: 11860448'), true);
         assert.equal(label.includes('Telefoon: 0612345678'), true);
         assert.equal(label.includes('E-mail: klant@example.org'), true);
-        assert.equal(label.includes('IBAN: NL00BANK0123456789'), true);
-        assert.equal(label.includes('Geboortedatum: 1980-07-22'), true);
+        assert.equal(label.includes('IBAN'), false);
+        assert.equal(label.includes('Geboortedatum'), false);
         assert.equal(label.includes('Mandant: KRO-NCRV, TROS'), true);
     } finally {
         if (previousDocument === undefined) {

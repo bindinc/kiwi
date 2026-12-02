@@ -1,6 +1,6 @@
 import { createEditorDocument } from '../support/editor-dom.mjs';
 import { renderAddressFields } from '../../../assets/js/app/address-fields.js';
-import { sameSubscriptionPerson } from '../../../assets/js/app/subscription-shared-helpers.js';
+import { sameSubscriptionPerson, matchesSearchHouse, matchesSearchName, searchPhoneDigits } from '../../../assets/js/app/subscription-shared-helpers.js';
 import { createBootstrapSlice } from '../../../assets/js/app/slices/bootstrap-slice.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -229,7 +229,7 @@ function createRuntimeContext(options = {}) {
             kroncrvLogo: '/assets/img/kroncrv-logo.svg'
         },
         kiwiSubscriptionIdentityPricingHelpers: {
-            sameSubscriptionPerson,
+            sameSubscriptionPerson, matchesSearchHouse, matchesSearchName, searchPhoneDigits,
             normalizeNameFragment: sharedNormalizeNameFragment
         },
         DUPLICATE_CHECK_DEBOUNCE_MS: 750,
@@ -881,7 +881,7 @@ async function testSearchSubscriptionRolePersonUsesExpandedCustomerSearchFields(
 
     assert.equal(
         requestedUrl,
-        '/api/v1/persons?page=1&pageSize=10&sortBy=name&postalCode=1217AA&houseNumber=12A&name=jane+doe&customerNumber=11860448&email=jane%40example.org&iban=NL00BANK0123456789&birthDate=1980-07-22&phone=0612345678&divisionIds=6&mandants=KRONCRV'
+        '/api/v1/persons?page=1&pageSize=10&sortBy=name&postalCode=1217AA&houseNumber=12A&name=jane+doe&customerNumber=11860448&email=jane%40example.org&phone=0612345678&divisionIds=6&mandants=KRONCRV'
     );
 }
 
