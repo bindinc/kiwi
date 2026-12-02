@@ -6,28 +6,6 @@ namespace App\CustomerSearch;
 
 final class SearchFields
 {
-    /** @return array{0: string, 1: string} */
-    public static function splitName(string $value): array
-    {
-        [$surname, $firstName] = array_pad(explode(',', $value, 2), 2, '');
-
-        return [trim($surname), trim($firstName)];
-    }
-
-    public static function matchesName(string $given, string $surname, string $query): bool
-    {
-        $surname = mb_strtolower(trim($surname));
-        $given = mb_strtolower(trim($given));
-        $query = mb_strtolower(trim($query));
-        if (str_contains($query, ',')) {
-            [$last, $first] = self::splitName($query);
-
-            return str_contains($surname, $last) && str_contains($given, $first);
-        }
-
-        return str_contains(trim($given.' '.$surname), $query);
-    }
-
     public static function matchesHouseNumber(string $house, string $query): bool
     {
         $house = strtoupper(trim($house));

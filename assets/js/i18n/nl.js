@@ -1098,7 +1098,7 @@ const nl = {
     },
     "search": {
         "verifyAfterSelection": "IBAN en geboortedatum kun je na klantselectie controleren.",
-        "surnameFirstName": "Achternaam of achternaam, voornaam",
+        "surnameFirstName": "Achternaam, eventueel met voornaam of initialen",
         "resultSummaryOne": "klant gevonden",
         "resultSummaryMany": "klanten gevonden",
         "allCustomers": "alle klanten",

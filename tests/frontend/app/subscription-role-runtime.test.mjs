@@ -842,8 +842,17 @@ async function testSearchSubscriptionRolePersonIncludesWerfsleutelScopeInApiRequ
 
     assert.equal(
         requestedUrl,
-        '/api/v1/persons?page=1&pageSize=10&sortBy=name&name=jane+doe&divisionIds=14&mandants=HMC'
+        '/api/v1/persons?page=1&pageSize=10&sortBy=name&name=Jane+Doe&divisionIds=14&mandants=HMC'
     );
+}
+
+{
+    const person = { firstName: '', initials: 'C.T.', middleName: 'van', lastName: 'Dijk' };
+    for (const query of ['C.T. van Dijk', 'CT van Dijk', 'van Dijk, C. T.']) {
+        assert.equal(matchesSearchName(person, query), true);
+    }
+    assert.equal(matchesSearchName(person, 'C.T. ten Dijk'), false);
+    assert.equal(matchesSearchName(person, 'X.Y. van Dijk'), false);
 }
 
 async function testSearchSubscriptionRolePersonUsesExpandedCustomerSearchFields() {
@@ -881,7 +890,7 @@ async function testSearchSubscriptionRolePersonUsesExpandedCustomerSearchFields(
 
     assert.equal(
         requestedUrl,
-        '/api/v1/persons?page=1&pageSize=10&sortBy=name&postalCode=1217AA&houseNumber=12A&name=jane+doe&customerNumber=11860448&email=jane%40example.org&phone=0612345678&divisionIds=6&mandants=KRONCRV'
+        '/api/v1/persons?page=1&pageSize=10&sortBy=name&postalCode=1217AA&houseNumber=12A&name=Jane+Doe&customerNumber=11860448&email=jane%40example.org&phone=0612345678&divisionIds=6&mandants=KRONCRV'
     );
 }
 

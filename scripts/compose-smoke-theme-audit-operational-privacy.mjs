@@ -153,6 +153,7 @@ export function createPrivacy09Fixture(sourceRoot) {
             emails: [{ emailAddress: 'maria.jansen@email.nl' }], phones: [{ number: '06-87654321' }]
         } };
     const php = 'require $argv[1]."/src/Webabo/HupApiCredential.php";'
+        + 'require $argv[1]."/src/CustomerSearch/CustomerNameQuery.php";'
         + 'require $argv[1]."/src/SubscriptionApi/PersonSearchResultNormalizer.php";'
         + '$c=new \\App\\Webabo\\HupApiCredential($argv[2],"Synthetic privacy09","SYNTHETIC","14",true,null,null,null);'
         + '$n=new \\App\\SubscriptionApi\\PersonSearchResultNormalizer();'

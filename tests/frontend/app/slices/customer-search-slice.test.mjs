@@ -148,7 +148,7 @@ async function testAcceptedQuerySnapshotSurvivesPendingAndOutOfOrderSearches() {
         assert.ok(nodes.resultsTitle.textContent.includes('Naam: Latest MixedCase'));
         assert.equal(nodes.resultsRange.textContent, 'Toont 1-3 van 3');
         assert.equal(nodes.searchName.value, 'Unsent draft');
-        assert.equal(new URL(pending[1].url, 'https://synthetic.invalid').searchParams.get('name'), 'latest mixedcase', 'business query normalization remains unchanged');
+        assert.equal(new URL(pending[1].url, 'https://synthetic.invalid').searchParams.get('name'), 'Latest MixedCase', 'preserve case for compact initials');
         assert.equal(pending.length, 2);
         assert.equal(posts, 0);
     });
@@ -778,6 +778,10 @@ function testSelectedCustomerKeepsSourceIdentity() {
 }
 
 async function run() {
+    const person = { id: 21, firstName: '', initials: 'C.T.', middleName: 'van', lastName: 'Dijk', subscriptions: [] };
+    const initialsMarkup = __customerSearchTestUtils.renderCustomerRow(person);
+    assert.match(initialsMarkup, /class="initials-value"[^>]*>C\.T\.<\/span>/);
+
     testSearchSummaryCountsAndLiveLocaleChange();
     await testNativeLocaleRefreshKeepsRealSearchMetadataAndRetainedWorkspace();
     await testAcceptedQuerySnapshotSurvivesPendingAndOutOfOrderSearches();

@@ -2088,7 +2088,7 @@ function appendSubscriptionRolePersonSearchFilters(params, filters) {
         params.set('houseNumber', filters.houseNumber);
     }
     if (filters.name) {
-        params.set('name', filters.name.toLowerCase());
+        params.set('name', filters.name);
     }
     if (filters.customerNumber) {
         params.set('customerNumber', filters.customerNumber);
