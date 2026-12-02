@@ -29,7 +29,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.5.12'
+          php-version: '8.5.13'
           extensions: intl, pdo_pgsql
           tools: composer:v2
 
@@ -71,7 +71,7 @@ jobs:
 
       - name: Verify PHP runtime and embedded release versions
         run: |
-          docker run --rm --entrypoint php kiwi:ci -r 'exit(version_compare(PHP_VERSION, "8.5.12", ">=") ? 0 : 1);'
+          docker run --rm --entrypoint php kiwi:ci -r 'exit(version_compare(PHP_VERSION, "8.5.13", ">=") ? 0 : 1);'
           docker run --rm --entrypoint php kiwi:ci -r 'exit(getenv("APP_VERSION") === "v0.0.0-ci" ? 0 : 1);'
 
       - name: Verify offer cache isolation in the production image

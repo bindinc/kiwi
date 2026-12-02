@@ -1,7 +1,7 @@
-FROM dunglas/frankenphp:1.13.2-php8.5.12-trixie AS php-base
+FROM dunglas/frankenphp:1.14.0-php8.5.13-trixie@sha256:b8e0919047838ea32771ef573d74df9a9128de1e908a999366e26c11bc6e7ba4 AS php-base
 
 # Reject stale upstream images that predate the PHP security fixes.
-RUN php -r 'exit(version_compare(PHP_VERSION, "8.5.12", ">=") ? 0 : 1);'
+RUN php -r 'exit(version_compare(PHP_VERSION, "8.5.13", ">=") ? 0 : 1);'
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends bash curl git unzip \

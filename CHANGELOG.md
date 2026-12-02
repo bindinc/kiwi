@@ -8,6 +8,10 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Security
+
+- Update the Debian FrankenPHP runtime to 1.14.0 with PHP 8.5.13 and patched Go dependencies. [sc-208444]
+
 ### Fixed
 
 - Align customer and signup searches with Abel for names, house-number additions and Dutch phone numbers. Remove unsupported IBAN and birth date filters. [sc-208438]
