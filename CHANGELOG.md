@@ -14,6 +14,8 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Fixed
 
+- Place Details below the billing summary in the current subscription period, aligned with the period heading. [sc-208112]
+
 - Show Abel termination reason descriptions and highlight memo text in the selected customer’s history timelines. [sc-208112]
 
 - Preserve customer search results and loaded subscription counts when switching customers, and restore the results with browser Back. [sc-208363]
