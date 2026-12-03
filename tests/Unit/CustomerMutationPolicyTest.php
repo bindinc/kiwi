@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
+use App\Config\ClientSecretsLoader;
 use App\Http\ApiProblemException;
 use App\Security\AuthorizationContext;
 use App\Security\BusinessAccess;
 use App\SubscriptionApi\CustomerMutationPolicy;
+use App\Webabo\AbelRoutingSettings;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -67,7 +70,15 @@ final class CustomerMutationPolicyTest extends TestCase
         }
     }
 
-    private function policy(string $role, ?int $expiry = null): CustomerMutationPolicy
+    public function testPersonalAbelTSelectionOnlyEnablesWritesOnPreview(): void
+    {
+        self::assertTrue($this->policy('user', preview: true, personal: 'AbelT')->capabilities()['operations']['person.update']['enabled']);
+        self::assertFalse($this->policy('user', preview: false, personal: 'AbelT')->capabilities()['operations']['person.update']['enabled']);
+        self::assertFalse($this->policy('user', preview: true, personal: 'AbelO')->capabilities()['operations']['person.update']['enabled']);
+        self::assertFalse($this->policy('view', preview: true, personal: 'AbelT')->capabilities()['operations']['person.update']['enabled']);
+    }
+
+    private function policy(string $role, ?int $expiry = null, bool $preview = false, string $personal = 'AbelO'): CustomerMutationPolicy
     {
         $session = new Session(new MockArraySessionStorage());
         $session->set(AuthorizationContext::SESSION_KEY, [
@@ -81,6 +92,11 @@ final class CustomerMutationPolicyTest extends TestCase
         $stack = new RequestStack();
         $stack->push($request);
 
-        return new CustomerMutationPolicy(new BusinessAccess($stack));
+        $db = $this->createStub(Connection::class);
+        $db->method('fetchOne')->willReturn('kiwi_abel_routing');
+        $db->method('fetchAssociative')->willReturn(['personal' => $personal, 'catalog' => 'AbelT']);
+        $routing = new AbelRoutingSettings($db, new ClientSecretsLoader(__DIR__), $stack, $preview);
+
+        return new CustomerMutationPolicy(new BusinessAccess($stack), $routing, $preview);
     }
 }

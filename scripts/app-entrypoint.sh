@@ -144,6 +144,10 @@ fi
 printf '[app-entrypoint] Preparing the customer session outbox schema.\n'
 php bin/console app:outbox-sessions:migrate --no-interaction
 
+case "${KIWI_HUP_PREVIEW:-0}" in
+  1|true|yes|on) php bin/console app:customer-mutations:bootstrap --no-interaction ;;
+esac
+
 should_sync_webabo_offers="${WEBABO_OFFER_SYNC_ON_START:-${WERFSLEUTEL_SYNC_ON_START:-0}}"
 if [ "$should_sync_webabo_offers" = "1" ]; then
   if [ "$OIDC_MODE" = "fallback" ]; then
