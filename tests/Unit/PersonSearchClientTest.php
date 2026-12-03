@@ -188,6 +188,32 @@ final class PersonSearchClientTest extends TestCase
         );
     }
 
+    public function testPreferencesReadAllPagesForTheSelectedCustomerAndCredential(): void
+    {
+        $path = $this->writeClientSecretsFileWithNamedCredentials([
+            'first' => ['username' => 'first-user', 'password' => '<fixture>'],
+            'selected' => ['username' => 'selected-user', 'password' => '<fixture>'],
+        ]);
+        $attribute = ['rId' => '5007', 'additionalItems' => [['values' => ['Optin' => 'N']]]];
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use ($attribute) {
+            self::assertStringStartsWith('https://example.invalid/', $url);
+            if (str_ends_with($url, '/token')) {
+                self::assertSame('selected-user', $this->parseRequestBody($options['body'])['username']);
+                return new MockResponse(json_encode(['access_token' => 'fixture', 'expires_in' => 3600]));
+            }
+            self::assertSame('GET', $method);
+            self::assertSame('/subscription/public/persons/verified-id/additionaldata', parse_url($url, PHP_URL_PATH));
+            parse_str(parse_url($url, PHP_URL_QUERY), $params);
+            $page = (int) $params['page'];
+            return new MockResponse(json_encode(['pageNumber' => $page, 'totalPages' => 2,
+                'content' => $page === 0 ? [['rId' => 'other', 'additionalItems' => []]] : [$attribute]]));
+        });
+
+        $preferences = $this->createClient($http, dirname($path))->getMarketingPreferences('verified-id', 'selected');
+        self::assertSame(['phone' => null, 'email' => null, 'post' => false], $preferences);
+        self::assertSame(3, $http->getRequestsCount());
+    }
+
     public function testGetOrdersUsesCustomerPersonIdQueryAndBearerToken(): void
     {
         $clientSecretsPath = $this->writeClientSecretsFile([

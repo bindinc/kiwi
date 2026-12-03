@@ -8,6 +8,11 @@ const nl = {
         "startedFromQueue": "Gesprek gestart met {name}"
     },
     "customerEditorRecords": {
+        "marketing": "Marketingvoorkeuren",
+        "emailContact": "E-mailcontact",
+        "phoneContact": "Telefonisch contact",
+        "directMarketing": "Direct marketing",
+        "marketingUnavailable": "Marketingvoorkeuren konden niet worden opgehaald.",
         "viewDetails": "Gegevens bekijken",
         "person": "Persoonsgegevens",
         "address": "Adres",

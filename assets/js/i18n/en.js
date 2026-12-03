@@ -8,6 +8,11 @@ const en = {
         "startedFromQueue": "Started conversation with {name}"
     },
     "customerEditorRecords": {
+        "marketing": "Marketing preferences",
+        "emailContact": "Email contact",
+        "phoneContact": "Telephone contact",
+        "directMarketing": "Direct marketing",
+        "marketingUnavailable": "Marketing preferences could not be loaded.",
         "viewDetails": "View customer details",
         "person": "Personal details",
         "address": "Address",

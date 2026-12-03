@@ -504,3 +504,28 @@ test('a null-identity masked bank record cannot delete through a synthetic disab
         assert.ok(!region.textContent.includes('NL00FULLPRIVATEIBAN'));
     } finally { globalThis.document = previousDocument; globalThis.window = previousWindow; }
 });
+
+test('source marketing preferences distinguish consent, refusal, unknown and a failed lookup', async () => {
+    const previousDocument = globalThis.document;
+    try {
+        for (const marketingPreferences of [{ email: true, phone: false, post: null }, null]) {
+            globalThis.document = createEditorDocument();
+            const model = { sections: {}, capabilities: { operations: {} }, marketingPreferences };
+            await openCustomerEditor({ id: 'fixture', credentialKey: 'fixture' }, {
+                api: { async get() { return model; } }, refresh() {}
+            });
+            const region = sectionRegion(document.body.children[0], 'marketing');
+            assert.equal(region.querySelectorAll('input').length, 0);
+            assert.equal(region.querySelectorAll('button').length, 0);
+            if (marketingPreferences === null) {
+                assert.equal(region.querySelectorAll('p')[0].getAttribute('data-i18n'), 'customerEditorRecords.marketingUnavailable');
+                continue;
+            }
+            const values = region.querySelectorAll('dd');
+            assert.deepEqual(values.map(node => node.getAttribute('data-i18n')), [
+                'indexHtml.text.ja_6bf15b34', 'indexHtml.text.nee_992443bb', 'indexHtml.text.optin_unknown'
+            ]);
+            assert.ok(values.every(node => node.getAttribute('data-feedback-sensitive')));
+        }
+    } finally { globalThis.document = previousDocument; }
+});
