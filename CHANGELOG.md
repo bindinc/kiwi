@@ -18,6 +18,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Fixed
 
+- Use Abel's supported page size when loading marketing preferences in customer details. [sc-208498]
 - Find customers by first name or initials followed by their surname and show registered initials in search results. [sc-208438]
 - Align customer and signup searches with Abel for names, house-number additions and Dutch phone numbers. Remove unsupported IBAN and birth date filters. [sc-208438]
 - Find Abel customers by customer number alone, including when their internal person ID differs. [sc-208429]

@@ -114,7 +114,7 @@ final class PersonSearchClient
         $page = 0;
         $totalPages = null;
         do {
-            $query = http_build_query(['page' => $page, 'pagesize' => 100]);
+            $query = http_build_query(['page' => $page, 'pagesize' => 10]);
             $result = $this->requestJson($credentialName, $url.'?'.$query, 'marketing preferences', false);
             $totalPages ??= $result['totalPages'] ?? null;
             $samePage = ($result['pageNumber'] ?? null) === $page && ($result['totalPages'] ?? null) === $totalPages;
