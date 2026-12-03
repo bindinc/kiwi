@@ -4813,8 +4813,7 @@ dialog.form-lightbox::backdrop {
 .customer-editor section > h3 {
     margin-bottom: var(--space-3);
 }
-.customer-editor-row-actions,
-.customer-editor-optin-choices {
+.customer-editor-row-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -4825,29 +4824,9 @@ dialog.form-lightbox::backdrop {
     padding-block: var(--space-3);
 }
 .customer-editor .customer-editor-marketing-form {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
 }
-.customer-editor-optin {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-width: 0;
-}
-.customer-editor-optin legend { margin-bottom: var(--space-1); }
-.customer-editor .customer-editor-optin-choices label {
-    flex-direction: row;
-    align-items: center;
-    min-height: 28px;
-    padding-inline-end: var(--space-2);
-}
-.customer-editor-marketing-form > .customer-editor-feedback { grid-column: 1 / -1; }
-.customer-editor-marketing-form > button {
-    grid-column: 1 / -1;
-    justify-self: start;
-}
-@media (max-width: 600px) {
-    .customer-editor .customer-editor-marketing-form { grid-template-columns: minmax(0, 1fr); }
-}
+.customer-editor-marketing-form > button { justify-self: start; }
 .customer-editor-records {
     list-style: none;
     padding: 0;
@@ -5305,7 +5284,7 @@ dialog.form-lightbox::backdrop {
     line-height: 1.4;
 }
 
-#newSubscriptionForm .optin-row {
+.onepager-container .form-consent-rows .optin-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-3);
@@ -5316,13 +5295,17 @@ dialog.form-lightbox::backdrop {
     border-radius: 0;
 }
 
-#newSubscriptionForm .optin-row:last-child {
+.onepager-container .form-consent-rows .optin-row:last-child {
     border-bottom: 1px solid var(--border-subtle);
 }
 
-#newSubscriptionForm .optin-label {
+.onepager-container .form-consent-rows .optin-label {
     min-width: 0;
     overflow-wrap: anywhere;
+}
+
+.onepager-container .form-consent-rows .optin-options label {
+    flex-direction: row;
 }
 
 #newSubscriptionForm .form-actions {
@@ -5373,7 +5356,7 @@ dialog.form-lightbox::backdrop {
         padding: var(--space-4);
     }
 
-    #newSubscriptionForm .optin-row {
+    .onepager-container .form-consent-rows .optin-row {
         grid-template-columns: minmax(0, 1fr);
         gap: 0;
     }

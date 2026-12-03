@@ -10,7 +10,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
-- Keep the original floating feedback button available in Customer Details save marketing preferences with one action, and view addresses and bank accounts as of a selected date. [sc-208521]
+- Keep the original floating feedback button available in Customer Details save three marketing preferences in rows matching the subscription form with one action, and view addresses and bank accounts as of a selected date. [sc-208521]
 - Restore feedback in customer details and support marketing choices, dated address changes, grouped telephone numbers, and source-provided address and bank validity. [sc-208521]
 - Enable customer POST and PATCH operations on Kiwi Preview with AbelT personal routing, using the existing brand credentials and a shared stale-read check. [sc-208521]
 

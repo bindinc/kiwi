@@ -268,11 +268,15 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
 
         const editable = Boolean(model.marketingVersion && model.capabilities.operations['marketing.update']?.enabled);
         const form = element('form', '', 'customer-editor-marketing-form');
+        const rows = element('div', '', 'form-consent-rows');
         for (const [channel, label] of Object.entries(marketingChannels)) {
-            const group = element('fieldset', '', 'customer-editor-optin');
+            const group = element('div', '', 'optin-row');
             group.setAttribute('data-marketing-channel', channel);
-            group.append(recordText('legend', label));
-            const choices = element('div', '', 'customer-editor-optin-choices');
+            const title = recordText('span', label, 'optin-label');
+            title.id = `customer-editor-${editorId}-marketing-${channel}`;
+            const choices = element('div', '', 'optin-options');
+            choices.setAttribute('role', 'radiogroup');
+            choices.setAttribute('aria-labelledby', title.id);
             for (const [value, key] of Object.entries(preferenceOptions)) {
                 const textLabel = element('label');
                 const input = element('input');
@@ -288,9 +292,10 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 textLabel.append(input, labelText);
                 choices.append(textLabel);
             }
-            group.append(choices);
-            form.append(group);
+            group.append(title, choices);
+            rows.append(group);
         }
+        form.append(rows);
         region.append(form);
         if (!editable) return;
 

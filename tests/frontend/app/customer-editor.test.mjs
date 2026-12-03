@@ -546,7 +546,13 @@ test('one form and one submit button cover all editable marketing channels', asy
         });
         const region = sectionRegion(document.body.children[0], 'marketing');
         assert.equal(region.querySelectorAll('form').length, 1);
-        assert.equal(region.querySelectorAll('fieldset').length, 3);
+        const rows = region.querySelectorAll('div').filter(node => node.className === 'optin-row');
+        assert.deepEqual(rows.map(row => row.getAttribute('data-marketing-channel')), ['email', 'phone', 'post']);
+        for (const row of rows) {
+            const [label, group] = row.children;
+            assert.equal(group.getAttribute('role'), 'radiogroup');
+            assert.equal(group.getAttribute('aria-labelledby'), label.id);
+        }
         assert.equal(region.querySelectorAll('button').length, 1);
         assert.deepEqual(region.querySelectorAll('input').filter(input => input.checked).map(input => [input.name, input.value]),
             [['email', 'yes'], ['phone', 'no'], ['post', '']]);
