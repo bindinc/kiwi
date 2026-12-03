@@ -339,7 +339,7 @@ function buildSearchQueryLabel(filters = readSearchDisplayFilters()) {
 
 function getWelcomeMessageMarkup() {
     return `
-        <div class="empty-state">
+        <div class="empty-state welcome-content">
             <span class="welcome-illustration" aria-hidden="true"></span>
             <h2 data-i18n="welcome.title">${translateKey('welcome.title', {}, 'Welkom bij Klantenservice')}</h2>
             <p data-i18n="welcome.description">${translateKey('welcome.description', {}, 'Zoek een klant of start een nieuwe actie')}</p>
