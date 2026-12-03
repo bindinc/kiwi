@@ -8,6 +8,10 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Changed
+
+- Enable customer POST and PATCH operations on Kiwi Preview with AbelT personal routing, using the existing brand credentials and a shared stale-read check. [sc-208521]
+
 ### Added
 
 - Show Abel complaint codes alongside their reasons in customer and subscription history. [sc-208522]

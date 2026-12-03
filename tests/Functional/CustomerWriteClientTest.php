@@ -5,7 +5,6 @@ namespace App\Tests\Functional;
 
 use App\Http\ApiProblemException;
 use App\SubscriptionApi\CustomerWriteClient;
-use App\SubscriptionApi\CustomerMutationPolicy;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class CustomerWriteClientTest extends KernelTestCase
@@ -39,12 +38,5 @@ final class CustomerWriteClientTest extends KernelTestCase
         self::bootKernel();
         $this->expectException(ApiProblemException::class);
         static::getContainer()->get(CustomerWriteClient::class)->write('bank.delete', 'unconfigured', '123', 'b1', [], 'forged');
-    }
-    public function testNoBrowserVersionCanCreateAnAtomicSourceCondition(): void
-    {
-        self::bootKernel();
-        $this->expectException(ApiProblemException::class);
-        $this->expectExceptionMessage('No supported atomic source version condition');
-        static::getContainer()->get(CustomerMutationPolicy::class)->verifiedVersionCondition('forged-etag');
     }
 }

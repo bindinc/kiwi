@@ -54,6 +54,25 @@ final class CustomerEditingSnapshot
         return ['sections' => $sections, 'version' => null];
     }
 
+    public function version(array $person, string $credentialKey): string
+    {
+        return hash('sha256', json_encode([$credentialKey, $this->sortFields($person)], JSON_THROW_ON_ERROR));
+    }
+
+    private function sortFields(array $data): array
+    {
+        if (!array_is_list($data)) {
+            ksort($data);
+        }
+        foreach ($data as &$value) {
+            if (is_array($value)) {
+                $value = $this->sortFields($value);
+            }
+        }
+
+        return $data;
+    }
+
     public function verifySubresource(array $person, string $operation, ?string $resourceId): void
     {
         if (in_array($operation, ['person.update', 'bank.create'], true)) return;

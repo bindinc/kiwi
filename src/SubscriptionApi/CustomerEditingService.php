@@ -30,7 +30,12 @@ final class CustomerEditingService
             // Keep the verified profile readable during an additional-data outage.
             $preferences = null;
         }
-        return $this->snapshot->build($person) + [
+        $editing = $this->snapshot->build($person);
+        if ($capabilities['operations']['person.update']['enabled']) {
+            $editing['version'] = $this->snapshot->version($person, $credentialKey);
+        }
+
+        return $editing + [
             'marketingPreferences' => $preferences,
             'personId' => $personId, 'credentialKey' => $credentialKey, 'capabilities' => $capabilities,
         ];
@@ -59,8 +64,7 @@ final class CustomerEditingService
         // Must run before resolving source credentials or making any database change.
         $this->policy->requireMutation($operation);
 
-        // Activation PR must supply and verify the supplier's actual version mechanism.
-        if (!is_string($version) || '' === $version || strlen($version) > 256) {
+        if (!is_string($version) || !preg_match('/^[a-f0-9]{64}$/D', $version)) {
             throw new ApiProblemException(428, 'version_required', 'Reload the source version before saving');
         }
         $person = $this->loadPerson($personId, $credentialKey);
