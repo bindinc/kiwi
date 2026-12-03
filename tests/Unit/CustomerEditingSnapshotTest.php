@@ -10,6 +10,24 @@ use PHPUnit\Framework\TestCase;
 
 final class CustomerEditingSnapshotTest extends TestCase
 {
+    public function testGenderUsesTheStructuredAddressTypeAndKeepsTheLetterSalutation(): void
+    {
+        $snapshot = new CustomerEditingSnapshot();
+        foreach ([
+            [['rId' => 'HEER', 'name' => 'heer'], 'M'],
+            [['rId' => 'V', 'name' => 'mevrouw'], 'V'],
+            [['rId' => 'O', 'name' => 'heer'], 'O'],
+            [['rId' => 'legacy-id', 'name' => 'Mevrouw'], 'V'],
+            [['rId' => 'BEDRIJF'], ''],
+            [null, ''],
+        ] as [$type, $expected]) {
+            $model = $snapshot->build(['rId' => '123', 'addressType' => $type, 'salutation' => 'Beste heer']);
+            $profile = $model['sections']['person'][0]['fields'];
+            self::assertSame($expected, $profile['gender']);
+            self::assertSame('Beste heer', $profile['salutation']);
+        }
+    }
+
     public function testAddressAndBankValidityOnlyUseActualSourceDates(): void
     {
         $snapshot = (new CustomerEditingSnapshot())->build([

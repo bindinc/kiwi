@@ -8,6 +8,7 @@ const sectionSensitivity = { person: 'name', address: 'address', email: 'email',
 const editorsByDocument = new WeakMap();
 const marketingChannels = { email: 'emailContact', phone: 'phoneContact', post: 'directMarketing' };
 const preferenceOptions = { yes: 'ja_6bf15b34', no: 'nee_992443bb', '': 'optin_unknown' };
+const genderLabels = { M: 'genderMale', V: 'genderFemale', O: 'genderOther' };
 
 function preferenceValue(preference) {
     if (preference === true) return 'yes';
@@ -22,7 +23,7 @@ function confirmsPreference(model, channel, value) {
 let nextEditorId = 0;
 
 const sections = {
-    person: { title: 'Persoonsgegevens', path: 'profile', fields: { firstName: 'Voornaam', initials: 'Initialen', surName: 'Tussenvoegsel', lastName: 'Achternaam', salutation: 'Aanhef', birthDay: 'Geboortedatum' } },
+    person: { title: 'Persoonsgegevens', path: 'profile', fields: { firstName: 'Voornaam', initials: 'Initialen', surName: 'Tussenvoegsel', lastName: 'Achternaam', gender: 'Geslacht', birthDay: 'Geboortedatum' } },
     address: { title: 'Adres', path: 'addresses' },
     email: { title: 'E-mail', path: 'emails', fields: { emailAddress: 'E-mailadres' } },
     phone: { title: 'Vaste telefoon', path: 'phones', fields: { areaCode: 'Netnummer', number: 'Telefoonnummer' } },
@@ -30,14 +31,8 @@ const sections = {
     bank: { title: 'Bankrekeningen', path: 'bank-accounts', fields: { iban: 'Nieuw IBAN', bic: 'BIC (optioneel)' } }
 };
 
-function readonlyGenderLabel(value) {
-    switch (String(value || '').trim().toLowerCase()) {
-    case 'geachte heer': return 'Man';
-    case 'geachte mevrouw': return 'Vrouw';
-    case 'geachte heer, mevrouw':
-    case 'geachte heer/mevrouw': return 'Anders';
-    default: return value;
-    }
+function genderChoice(value) {
+    return Object.hasOwn(genderLabels, value) ? value : 'O';
 }
 
 export function mutationPath(personId, section, resourceId = null) {
@@ -455,10 +450,13 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             return permitted && hasIdentity && Boolean(model.version) && !requiresReload && domesticAddress;
         }
         function summaryFor(item) {
-            const readonlyPerson = section === 'person' && !isEditable(item);
-            return item.maskedIban || Object.entries(item.fields).map(([field, value]) =>
-                readonlyPerson && field === 'salutation' ? readonlyGenderLabel(value) : value
-            ).filter(Boolean).join(' · ');
+            if (section === 'person') {
+                const values = Object.keys(config.fields).map(field => field === 'gender'
+                    ? t(`customerEditorRecords.${genderLabels[genderChoice(item.fields.gender)]}`)
+                    : item.fields[field]);
+                return values.filter(Boolean).join(' · ');
+            }
+            return item.maskedIban || Object.values(item.fields).filter(Boolean).join(' · ');
         }
         function appendRecordTitle(target, index) {
             target.append(recordText('span', section), element('span', ` ${index + 1}`));
@@ -547,6 +545,9 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             if (selectedIndex === '') return;
             const create = selectedIndex === 'new';
             const item = create ? { id: null, fields: {} } : items[Number(selectedIndex)];
+            const sourceFields = section === 'person'
+                ? { ...item.fields, gender: genderChoice(item.fields.gender) }
+                : item.fields;
             const operation = `${section}.${create ? 'create' : 'update'}`;
             const hasIdentity = create || item.id !== null;
             const editable = isEditable(item, create);
@@ -590,20 +591,29 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 }
             } else {
                 for (const [field, label] of Object.entries(config.fields)) {
-                    const readonlyGender = !editable && section === 'person' && field === 'salutation';
-                    const row = element('label', readonlyGender ? 'Geslacht' : label);
-                    const input = element('input', '', 'form-control');
+                    const isGender = field === 'gender';
+                    const row = element('label', isGender ? '' : label);
+                    if (isGender) row.append(recordText('span', 'gender'));
+                    const input = element(isGender ? 'select' : 'input', '', 'form-control');
                     input.setAttribute('aria-describedby', feedback.id);
                     input.name = field;
                     input.id = `customer-editor-${editorId}-${section}-${field}`;
                     row.setAttribute('for', input.id);
-                    input.type = field === 'birthDay' ? 'date' : field === 'emailAddress' ? 'email' : 'text';
-                    const sourceValue = item.fields[field] || '';
-                    input.value = readonlyGender ? readonlyGenderLabel(sourceValue) : sourceValue;
-                    input.readOnly = !editable;
+                    if (isGender) {
+                        for (const [value, key] of Object.entries(genderLabels)) {
+                            const option = recordText('option', key);
+                            option.value = value;
+                            input.append(option);
+                        }
+                        input.disabled = !editable;
+                    } else {
+                        input.type = field === 'birthDay' ? 'date' : field === 'emailAddress' ? 'email' : 'text';
+                        input.readOnly = !editable;
+                    }
+                    input.value = sourceFields[field] || '';
                     input.autocomplete = 'off';
-                    input.setAttribute('data-feedback-sensitive', field);
-                    input.addEventListener('input', () => { dirty = true; lockOtherSections(region); });
+                    input.setAttribute('data-feedback-sensitive', isGender ? 'opaque-text' : field);
+                    input.addEventListener(isGender ? 'change' : 'input', () => { dirty = true; lockOtherSections(region); });
                     controls[field] = input;
                     row.append(input);
                     form.append(row);
@@ -630,7 +640,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             reset.addEventListener('click', () => {
                 if (saving || !editable) return;
                 endAddressSessions(form);
-                const original = moving ? sourceAddressValues({ isoCountryCode: 'NL' }) : initialAddress || item.fields;
+                const original = moving ? sourceAddressValues({ isoCountryCode: 'NL' }) : initialAddress || sourceFields;
                 for (const [field, input] of Object.entries(controls)) input.value = original[field] || '';
                 dirty = false;
                 unlockOtherSections();
@@ -670,7 +680,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 }
                 if (!initialAddress) {
                     for (const [field, value] of Object.entries(values)) {
-                        if (value !== (item.fields[field] || '')) changes[field] = value;
+                        if (value !== (sourceFields[field] || '')) changes[field] = value;
                     }
                 }
                 if (!Object.keys(changes).length) { feedback.textContent = 'Er zijn geen wijzigingen.'; return; }
@@ -696,9 +706,14 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                         { credentialKey, expectedVersion: model.version, changes },
                         { headers: { 'Idempotency-Key': crypto.randomUUID() } });
                     // Readback is mandatory. Never patch a local customer to simulate success.
-                    await load();
+                    const updated = await load();
                     if (isCurrent()) await refresh();
                     dirty = false;
+                    if (changes.gender && updated?.sections.person?.[0]?.fields.gender !== changes.gender) {
+                        status.setAttribute('data-state', 'error');
+                        status.textContent = t('customerEditorRecords.genderUnconfirmed');
+                        return;
+                    }
                     status.textContent = 'Opgeslagen en opnieuw uit de bron geladen.';
                     if (changes.changeStartDate) {
                         const dateInput = content.querySelector('input[name="validityDate"]');

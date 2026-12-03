@@ -11,81 +11,88 @@ const recordSummary = (region) => region.querySelectorAll('p').find(node => node
 const settle = async () => { for (let index = 0; index < 16; index++) await Promise.resolve(); };
 
 
-test('readonly gender is an exact display mapping and leaves source data and unknown values intact', async () => {
+test('readonly profiles show the structured gender in a disabled dropdown', async () => {
     const previousDocument = globalThis.document;
-    const examples = [
-        ['Geachte heer', 'Man'], ['Geachte mevrouw', 'Vrouw'], ['Geachte heer/mevrouw', 'Anders'],
-        ['Geachte heer, mevrouw', 'Anders'],
-        ['  gEaChTe HeEr/MeVrOuW  ', 'Anders'], ['__proto__', '__proto__'],
-        ['constructor', 'constructor'], ['Geachte heer en familie', 'Geachte heer en familie'],
-        ['', ''], ['   ', '   ']
-    ];
     try {
-        for (const [raw, expected] of examples) {
+        for (const [sourceCode, expectedCode, expectedLabel] of [
+            ['M', 'M', 'M – Man'], ['V', 'V', 'V – Vrouw'], ['O', 'O', 'O – Anders/onbekend'],
+            ['', 'O', 'O – Anders/onbekend'],
+        ]) {
             globalThis.document = createEditorDocument();
             const model = { capabilities: { roleCanWrite: false, operations: {} }, version: 'read-version',
-                sections: { person: [{ id: 'synthetic-person', fields: { firstName: 'Synthetic', salutation: raw } }] } };
+                sections: { person: [{ id: 'synthetic-person', fields: { firstName: 'Synthetic', salutation: 'Beste heer', gender: sourceCode } }] } };
             const original = structuredClone(model);
             let writes = 0;
             await openCustomerEditor({ id: 'synthetic-person', credentialKey: 'fixture' }, {
                 api: { async get() { return model; }, async request() { writes++; } }, refresh() {}
             });
             const dialog = document.body.children[0];
-            const input = dialog.querySelectorAll('input').find(control => control.name === 'salutation');
-            const label = dialog.querySelectorAll('label').find(row => row.children.includes(input));
-            assert.equal(label.ownText, 'Geslacht');
-            assert.equal(input.value, expected);
-            assert.equal(input.readOnly, true);
-            const summary = recordSummary(sectionRegion(dialog, 'person')).textContent;
-            assert.equal(summary, ['Synthetic', expected].filter(Boolean).join(' · '));
-            assert.equal(input.getAttribute('data-feedback-sensitive'), 'salutation');
-            dialog.querySelectorAll('form')[0].emit('submit');
+            const region = sectionRegion(dialog, 'person');
+            const select = region.querySelector('select');
+            assert.equal(select.name, 'gender');
+            assert.equal(select.value, expectedCode);
+            assert.equal(select.disabled, true);
+            assert.equal(select.getAttribute('data-feedback-sensitive'), 'opaque-text');
+            assert.equal(recordSummary(region).textContent, `Synthetic · ${expectedLabel}`);
+            assert.equal(region.querySelectorAll('input').some(control => control.name === 'salutation'), false);
+            region.querySelector('form').emit('submit');
             assert.equal(writes, 0);
-            assert.deepEqual(model, original, 'display formatting must not normalize the registered source model');
+            assert.deepEqual(model, original);
         }
     } finally { globalThis.document = previousDocument; }
 });
 
-test('writable salutation keeps its raw summary, reset, draft, no-op and versioned PATCH values', async () => {
+test('the gender dropdown preserves drafts, skips unchanged values, and submits only the selected code', async () => {
     const previousDocument = globalThis.document;
     globalThis.document = createEditorDocument();
-    const raw = 'Geachte heer, mevrouw';
     const model = { capabilities: { roleCanWrite: true, operations: { 'person.update': { enabled: true } } },
-        version: 'original-version', sections: { person: [{ id: 'synthetic-person', fields: { firstName: 'Synthetic', salutation: raw } }] } };
+        version: 'original-version', sections: { person: [{ id: 'synthetic-person', fields: {
+            firstName: 'Synthetic', salutation: 'Beste heer', gender: '',
+        } }] } };
     const original = structuredClone(model);
     const writes = [];
     const customer = { id: 'synthetic-person', credentialKey: 'fixture' };
     const options = { api: { async get() { return model; }, async request(...args) { writes.push(args); } }, refresh() {} };
-    const settle = async () => { for (let index = 0; index < 12; index++) await Promise.resolve(); };
     try {
         await openCustomerEditor(customer, options);
         const dialog = document.body.children[0];
-        const personForm = () => dialog.querySelectorAll('form')[0];
-        const salutation = () => personForm().querySelectorAll('input').find(input => input.name === 'salutation');
-        const label = dialog.querySelectorAll('label').find(row => row.children.includes(salutation()));
-        assert.equal(label.ownText, 'Aanhef');
-        assert.equal(salutation().value, raw);
-        assert.equal(recordSummary(sectionRegion(dialog, 'person')).textContent, `Synthetic · ${raw}`);
+        const personForm = () => sectionRegion(dialog, 'person').querySelector('form');
+        const gender = () => personForm().querySelector('select');
+        const label = personForm().querySelectorAll('label').find(row => row.children.includes(gender()));
+        assert.equal(label.querySelector('span').textContent, 'Geslacht');
+        assert.equal(label.getAttribute('for'), gender().id);
+        assert.equal(gender().value, 'O');
+        assert.equal(gender().disabled, false);
+        assert.deepEqual(gender().querySelectorAll('option').map(option => [option.value, option.textContent]), [
+            ['M', 'M – Man'], ['V', 'V – Vrouw'], ['O', 'O – Anders/onbekend'],
+        ]);
         personForm().emit('submit');
         await settle();
-        assert.equal(writes.length, 0, 'opening and submitting unchanged data is a no-op');
-        salutation().value = 'Draft letter text'; salutation().emit('input');
+        assert.equal(writes.length, 0, 'an unchanged unknown value must not be written');
+        gender().value = 'V';
+        gender().emit('change');
         personForm().querySelectorAll('button')[1].emit('click');
-        assert.equal(salutation().value, raw, 'reset restores the registered letter value');
-        salutation().value = 'Retained letter draft'; salutation().emit('input');
+        assert.equal(gender().value, 'O');
+        gender().value = 'M';
+        gender().emit('change');
         dialog.querySelectorAll('button').find(button => button.getAttribute('aria-label') === 'Sluiten').emit('click');
         await openCustomerEditor(customer, options);
-        assert.equal(salutation().value, 'Retained letter draft');
+        assert.equal(gender().value, 'M');
         personForm().querySelectorAll('button')[1].emit('click');
         const firstName = personForm().querySelectorAll('input').find(input => input.name === 'firstName');
-        firstName.value = 'Changed synthetic'; firstName.emit('input');
-        personForm().emit('submit'); await settle();
+        firstName.value = 'Changed synthetic';
+        firstName.emit('input');
+        personForm().emit('submit');
+        await settle();
         assert.deepEqual(writes[0][2], { credentialKey: 'fixture', expectedVersion: 'original-version', changes: { firstName: 'Changed synthetic' } });
-        assert.equal(writes[0][0], 'PATCH');
-        assert.ok(writes[0][3].headers['Idempotency-Key']);
-        salutation().value = 'Explicit raw letter value'; salutation().emit('input');
-        personForm().emit('submit'); await settle();
-        assert.deepEqual(writes[1][2].changes, { salutation: 'Explicit raw letter value' });
+        gender().value = 'V';
+        gender().emit('change');
+        personForm().emit('submit');
+        await settle();
+        assert.equal(writes[1][0], 'PATCH');
+        assert.deepEqual(writes[1][2], { credentialKey: 'fixture', expectedVersion: 'original-version', changes: { gender: 'V' } });
+        assert.ok(writes[1][3].headers['Idempotency-Key']);
+        assert.match(dialog.textContent, /Het gekozen geslacht kon na het opslaan niet in Abel worden bevestigd/);
         assert.deepEqual(model, original);
     } finally { globalThis.document = previousDocument; }
 });
@@ -107,7 +114,7 @@ test('source viewer uses explicit contact selection, masks banks and cannot subm
         const forms = dialog.querySelectorAll('form');
         assert.equal(forms[0].querySelectorAll('input')[0].value, 'Alex');
         assert.equal(forms[0].querySelectorAll('input')[1].value, 'A.B.');
-        assert.equal(dialog.querySelectorAll('select').length, 0);
+        assert.deepEqual(dialog.querySelectorAll('select').map(input => [input.name, input.disabled]), [['gender', true]]);
         assert.equal(forms[2].children.length, 0);
         assert.ok(sectionRegion(dialog, 'email').textContent.includes('first@example.org'));
         assert.ok(sectionRegion(dialog, 'email').textContent.includes('second@example.org'));

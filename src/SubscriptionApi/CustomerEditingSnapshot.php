@@ -25,6 +25,7 @@ final class CustomerEditingSnapshot
         foreach (CustomerMutationInput::FIELDS['person.update'] as $field) {
             $profile[$field] = is_string($person[$field] ?? null) ? $person[$field] : '';
         }
+        $profile['gender'] = CustomerGender::fromAddressType($person['addressType'] ?? null)?->value ?? '';
         $sections = ['person' => [['id' => (string) $person['rId'], 'fields' => $profile]]];
         foreach (['address' => 'addresses', 'email' => 'emails', 'phone' => 'phones', 'mobile' => 'mobiles'] as $section => $collection) {
             $sections[$section] = [];
