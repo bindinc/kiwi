@@ -88,7 +88,9 @@ test('the gender dropdown preserves drafts, skips unchanged values, and submits 
         gender().value = 'V';
         gender().emit('change');
         personForm().emit('submit');
+        assert.equal(gender().disabled, true, 'the dropdown is locked while saving');
         await settle();
+        assert.equal(gender().disabled, false);
         assert.equal(writes[1][0], 'PATCH');
         assert.deepEqual(writes[1][2], { credentialKey: 'fixture', expectedVersion: 'original-version', changes: { gender: 'V' } });
         assert.ok(writes[1][3].headers['Idempotency-Key']);

@@ -699,6 +699,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 lockOtherSections(region);
                 for (const button of recordButtons) button.disabled = true;
                 for (const button of form.querySelectorAll('button')) button.disabled = true;
+                if (controls.gender) controls.gender.disabled = true;
                 feedback.setAttribute('data-state', 'pending');
                 feedback.textContent = 'Bezig met opslaan…';
                 try {
@@ -707,13 +708,13 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                         { headers: { 'Idempotency-Key': crypto.randomUUID() } });
                     // Readback is mandatory. Never patch a local customer to simulate success.
                     const updated = await load();
-                    if (isCurrent()) await refresh();
                     dirty = false;
                     if (changes.gender && updated?.sections.person?.[0]?.fields.gender !== changes.gender) {
                         status.setAttribute('data-state', 'error');
                         status.textContent = t('customerEditorRecords.genderUnconfirmed');
                         return;
                     }
+                    if (isCurrent()) await refresh();
                     status.textContent = 'Opgeslagen en opnieuw uit de bron geladen.';
                     if (changes.changeStartDate) {
                         const dateInput = content.querySelector('input[name="validityDate"]');
@@ -742,6 +743,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                     close.disabled = false;
                     dismiss.disabled = false;
                     for (const button of recordButtons) button.disabled = false;
+                    if (controls.gender) controls.gender.disabled = requiresReload;
                 }
             }
         }
