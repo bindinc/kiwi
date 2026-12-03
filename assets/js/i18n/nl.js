@@ -544,6 +544,19 @@ const nl = {
         },
         "ariaLabel": {}
     },
+    "agentAvailability": {
+        "duration": "Duur",
+        "selectStatus": "Kies een status",
+        "minutes30": "30 minuten",
+        "hour1": "1 uur",
+        "hours2": "2 uur",
+        "hours4": "4 uur",
+        "hours8": "8 uur",
+        "save": "Opslaan",
+        "reset": "Status opnieuw instellen",
+        "updateFailed": "Status wijzigen is mislukt. Probeer het opnieuw.",
+        "syncFailed": "Status in KIWI bijgewerkt. Synchronisatie met Teams is mislukt."
+    },
     "agentStatus": {
         "offline": "Offline",
         "ready": "Beschikbaar",

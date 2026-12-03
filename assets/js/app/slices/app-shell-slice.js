@@ -437,6 +437,16 @@ function handleGlobalKeydown(event) {
 
         const statusMenu = getElementById('agentStatusMenu');
         if (statusMenu && statusMenu.hidden === false) {
+            const availability = getElementById('agentAvailability');
+            const duration = getElementById('agentAvailabilityDuration');
+            if (availability?.open) {
+                const details = duration?.open ? duration : availability;
+                details.querySelector('summary').focus();
+                details.open = false;
+                event.preventDefault?.();
+                return;
+            }
+
             closeStatusMenu();
             const profileTrigger = getElementById('agentProfileTrigger');
             if (profileTrigger && getDocumentRef()?.activeElement !== profileTrigger) {

@@ -26,8 +26,22 @@ final class TeamsPresenceGraphClient
             'POST',
             sprintf('%s/users/%s/presence/clearUserPreferredPresence', self::GRAPH_API_BASE_URL, rawurlencode($userIdentifier)),
             $accessToken,
-            [],
+            new \stdClass(),
             [200, 204],
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function clearSessionPresence(string $accessToken, string $userIdentifier, string $sessionId): array
+    {
+        return $this->sendJsonRequest(
+            'POST',
+            sprintf('%s/users/%s/presence/clearPresence', self::GRAPH_API_BASE_URL, rawurlencode($userIdentifier)),
+            $accessToken,
+            ['sessionId' => $sessionId],
+            [200, 204, 404],
         );
     }
 
@@ -81,7 +95,7 @@ final class TeamsPresenceGraphClient
     }
 
     /**
-     * @param array<string, mixed> $payload
+     * @param array<string, mixed>|\stdClass $payload
      * @param int[] $successStatusCodes
      * @return array<string, mixed>
      */
@@ -89,7 +103,7 @@ final class TeamsPresenceGraphClient
         string $method,
         string $url,
         string $accessToken,
-        array $payload,
+        array|\stdClass $payload,
         array $successStatusCodes,
     ): array
     {

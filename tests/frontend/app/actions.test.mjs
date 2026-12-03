@@ -205,7 +205,7 @@ function testCallQueueAgentStatusSlices() {
 
     const router = createActionRouter({
         root,
-        eventTypes: ['click', 'change']
+        eventTypes: ['click', 'change', 'submit']
     });
     registerCallQueueAgentStatusSlices(router);
     router.install();
@@ -213,6 +213,8 @@ function testCallQueueAgentStatusSlices() {
     const expectedActions = [
         'agent-status.toggle-menu',
         'agent-status.set',
+        'agent-status.set-duration',
+        'agent-status.reset',
         'call-session.toggle-hold',
         'call-session.end',
         'call-session.identify-current-customer',
@@ -321,6 +323,26 @@ function testCallQueueAgentStatusSlices() {
         assert.deepEqual(observedCalls[4], {
             methodName: 'debugGenerateQueue',
             args: []
+        });
+        const durationForm = {
+            dataset: { action: 'agent-status.set-duration', actionEvent: 'submit' },
+            elements: { status: { value: 'busy' }, duration: { value: 'PT1H' } }
+        };
+        let durationFormHandled = false;
+        listeners.submit(createDelegatedEvent(durationForm, 'submit', {
+            preventDefault() { durationFormHandled = true; }
+        }));
+        assert.equal(durationFormHandled, true);
+        assert.deepEqual(observedCalls[5], {
+            methodName: 'setAgentStatus',
+            args: ['busy', { duration: 'PT1H' }]
+        });
+
+        const resetButton = { dataset: { action: 'agent-status.reset', actionEvent: 'click' } };
+        listeners.click(createDelegatedEvent(resetButton, 'click'));
+        assert.deepEqual(observedCalls[6], {
+            methodName: 'setAgentStatus',
+            args: ['ready', { reset: true }]
         });
     } finally {
         if (previousRuntimeNamespace === undefined) {

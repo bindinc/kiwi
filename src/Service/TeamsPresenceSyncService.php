@@ -253,8 +253,12 @@ final class TeamsPresenceSyncService
      * @param array<string, mixed> $appConfig
      * @return array<string, mixed>
      */
-    public function syncKiwiStatusToTeams(string $kiwiStatus, array $sessionData, array $appConfig): array
-    {
+    public function syncKiwiStatusToTeams(
+        string $kiwiStatus,
+        array $sessionData,
+        array $appConfig,
+        ?string $preferredDuration = null,
+    ): array {
         $capability = $this->getSyncCapability($sessionData, $appConfig);
         if (true !== ($capability['can_write'] ?? false)) {
             $result = $this->buildSyncSkippedResult(
@@ -278,6 +282,26 @@ final class TeamsPresenceSyncService
         $accessToken = $this->tokenInspector->getAccessToken($sessionData);
         if (null === $accessToken) {
             $result = $this->buildSyncSkippedResult($capability, 'missing_access_token');
+            $this->logWriteSyncResult($kiwiStatus, $result);
+
+            return $result;
+        }
+
+        if ('reset' === $kiwiStatus) {
+            $sessionId = $this->getPresenceSessionId($sessionData, $appConfig);
+            if (null === $sessionId) {
+                $result = $this->buildSyncSkippedResult($capability, 'missing_presence_session_id');
+                $this->logWriteSyncResult($kiwiStatus, $result);
+
+                return $result;
+            }
+
+            $clearResult = $this->graphClient->clearUserPreferredPresence($accessToken, $userIdentifier);
+            $result = $this->buildSyncRequestResult($capability, 'reset', $clearResult);
+            if ($result['synced']) {
+                $graphResult = $this->graphClient->clearSessionPresence($accessToken, $userIdentifier, $sessionId);
+                $result = $this->buildSyncRequestResult($capability, 'reset', $graphResult, $clearResult);
+            }
             $this->logWriteSyncResult($kiwiStatus, $result);
 
             return $result;
@@ -314,7 +338,17 @@ final class TeamsPresenceSyncService
             return $result;
         }
 
-        $sessionKeepaliveResult = $this->ensurePreferredPresenceSession($accessToken, $userIdentifier, $sessionData, $appConfig);
+        if (null !== $preferredDuration) {
+            $preferredPresencePayload['expirationDuration'] = $preferredDuration;
+        }
+
+        $sessionKeepaliveResult = $this->ensurePreferredPresenceSession(
+            $accessToken,
+            $userIdentifier,
+            $sessionData,
+            $appConfig,
+            $preferredDuration,
+        );
         if (null === $sessionKeepaliveResult) {
             $result = $this->buildSyncSkippedResult($capability, 'missing_presence_session_id');
             $this->logWriteSyncResult($kiwiStatus, $result);
@@ -612,16 +646,21 @@ final class TeamsPresenceSyncService
         string $userIdentifier,
         array $sessionData,
         array $appConfig,
+        ?string $preferredDuration,
     ): ?array {
         $sessionId = $this->getPresenceSessionId($sessionData, $appConfig);
         if (null === $sessionId) {
             return null;
         }
 
-        return $this->graphClient->setSessionPresence(
-            $accessToken,
-            $userIdentifier,
-            self::PREFERRED_PRESENCE_KEEPALIVE_SESSION + ['sessionId' => $sessionId],
-        );
+        $payload = self::PREFERRED_PRESENCE_KEEPALIVE_SESSION + ['sessionId' => $sessionId];
+        if (null !== $preferredDuration) {
+            $duration = new \DateInterval($preferredDuration);
+            $seconds = $duration->h * 3600 + $duration->i * 60 + $duration->s;
+            // Graph allows a shorter lifetime for the application session than for a preferred status.
+            $payload['expirationDuration'] = sprintf('PT%dS', max(300, min(14400, $seconds)));
+        }
+
+        return $this->graphClient->setSessionPresence($accessToken, $userIdentifier, $payload);
     }
 }
