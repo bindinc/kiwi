@@ -16,6 +16,7 @@ export function createEditorDocument() {
             close() { this.open = false; this.emit('close'); },
             remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(child => child !== this); },
             focus() {},
+            contains(candidate) { return this === candidate || this.children.some(child => child.contains(candidate)); },
             querySelectorAll(selector) {
                 function matches(child) {
                     if (selector.startsWith('#')) return child.id === selector.slice(1);

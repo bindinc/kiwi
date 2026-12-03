@@ -44,6 +44,9 @@ final class CustomerWriteClient
             'path' => str_replace(['{personid}', '{rid}'], [rawurlencode($personId), rawurlencode($resourceId ?? '')], $path),
             'contentType' => $contentType,
             'payload' => $this->input->upstreamPayload($operation, $changes),
+            'query' => 'address.update' === $operation
+                ? array_change_key_case(array_intersect_key($changes, array_flip(['changeStartDate', 'changeEndDate'])))
+                : [],
         ];
     }
 
@@ -61,7 +64,7 @@ final class CustomerWriteClient
         if (!str_starts_with($baseUrl, 'https://')) {
             throw new ApiProblemException(503, 'source_transport_unavailable', 'A secure source endpoint is required');
         }
-        $this->db->transactional(function () use ($baseUrl, $credential, $personId, $operation, $resourceId, $version, $definition): void {
+        $this->db->transactional(function () use ($baseUrl, $credential, $personId, $operation, $resourceId, $version, $definition, $changes): void {
             // PPA exposes no conditional write here. Preview replicas serialize their
             // own writes and compare the latest source state while holding the lock.
             $scope = 'kiwi-customer-write:'.$baseUrl.':'.$credential->divisionId;
@@ -75,7 +78,17 @@ final class CustomerWriteClient
             $person = $this->persons->getPerson($personId, $credential->name);
             $this->snapshot->verifyPerson($person, $personId, $credential);
             $this->snapshot->verifySubresource($person, $operation, $resourceId);
-            if (!hash_equals($this->snapshot->version($person, $credential->name), $version)) {
+            $versionData = $person;
+            if ('marketing.update' === $operation) {
+                $attributes = $this->persons->getAdditionalData($personId, $credential->name);
+                $versionData = ['person' => $person, 'additionalData' => $attributes];
+                $marketing = MarketingPreferences::writeDefinition($attributes, (string) $resourceId, $changes['preference']);
+                $definition = $marketing + [
+                    'path' => '/public/persons/'.rawurlencode($personId).'/additionaldata/'.$marketing['suffix'],
+                    'query' => [],
+                ];
+            }
+            if (!hash_equals($this->snapshot->version($versionData, $credential->name), $version)) {
                 throw new ApiProblemException(409, 'source_version_conflict', 'The source changed; reload before saving again');
             }
             $this->send($baseUrl, $credential->name, $definition);
@@ -85,10 +98,10 @@ final class CustomerWriteClient
     private function send(string $baseUrl, string $credentialKey, array $definition): void
     {
         $headers = ['Accept' => 'application/json', 'Authorization' => 'Bearer '.$this->authentication->accessToken($credentialKey)];
-        $options = ['headers' => $headers, 'timeout' => 15.0, 'max_duration' => 15.0, 'max_redirects' => 0];
+        $options = ['headers' => $headers, 'query' => $definition['query'], 'timeout' => 15.0, 'max_duration' => 15.0, 'max_redirects' => 0];
         if (null !== $definition['contentType']) {
             $options['headers']['Content-Type'] = $definition['contentType'];
-            $options['body'] = json_encode($definition['payload'], JSON_THROW_ON_ERROR);
+            $options['body'] = json_encode((object) $definition['payload'], JSON_THROW_ON_ERROR);
         }
         $this->access->requireWrite();
         try {
