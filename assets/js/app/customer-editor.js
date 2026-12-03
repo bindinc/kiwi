@@ -6,6 +6,8 @@ import { t } from '../i18n/index.js';
 
 const sectionSensitivity = { person: 'name', address: 'address', email: 'email', phone: 'phone', mobile: 'phone', bank: 'iban' };
 const editorsByDocument = new WeakMap();
+const marketingChannels = { email: 'emailContact', phone: 'phoneContact', post: 'directMarketing' };
+const preferenceOptions = { yes: 'ja_6bf15b34', no: 'nee_992443bb', '': 'optin_unknown' };
 let nextEditorId = 0;
 
 const sections = {
@@ -48,29 +50,10 @@ function recordText(tag, key, className) {
     return node;
 }
 
-function marketingPreferenceSection(preferences) {
-    const section = element('section');
-    section.setAttribute('data-customer-section', 'marketing');
-    section.append(recordText('h3', 'marketing'));
-    if (!preferences) {
-        section.append(recordText('p', 'marketingUnavailable', 'customer-editor-empty'));
-        return section;
-    }
-
-    const list = element('dl', '', 'customer-editor-preferences');
-    for (const [channel, label] of Object.entries({ email: 'emailContact', phone: 'phoneContact', post: 'directMarketing' })) {
-        const row = element('div');
-        const preference = preferences[channel];
-        const valueKey = preference === true ? 'ja_6bf15b34' : preference === false ? 'nee_992443bb' : 'optin_unknown';
-        const translation = `indexHtml.text.${valueKey}`;
-        const value = element('dd', t(translation));
-        value.setAttribute('data-i18n', translation);
-        value.setAttribute('data-feedback-sensitive', 'marketing-preference');
-        row.append(recordText('dt', label), value);
-        list.append(row);
-    }
-    section.append(list);
-    return section;
+function validityText(item) {
+    const dateLabel = new Intl.DateTimeFormat(document.documentElement?.lang || 'nl-NL', { dateStyle: 'medium', timeZone: 'UTC' });
+    const format = value => value ? dateLabel.format(new Date(`${value}T00:00:00Z`)) : '—';
+    return t('customerEditorRecords.validityRange', { from: format(item.validFrom), until: format(item.validUntil) });
 }
 
 export async function openCustomerEditor(customer, { api, refresh, isCurrent = () => true }) {
@@ -90,6 +73,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     const addressPrefix = `customerEditorAddress${editorId}`;
     const dialog = element('dialog', '', 'form-lightbox customer-editor');
     editors.set(key, async () => {
+        syncFeedbackButton();
         dialog.showModal();
         if (loadFailed) await loadWithStatus();
     });
@@ -112,6 +96,18 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     close.innerHTML = interfaceIcon('close');
     close.setAttribute('aria-label', 'Sluiten');
     close.type = 'button';
+    const feedbackButton = element('button', t('contextualFeedback.button.label'), 'btn btn-secondary');
+    feedbackButton.type = 'button';
+    feedbackButton.setAttribute('data-i18n', 'contextualFeedback.button.label');
+    feedbackButton.setAttribute('data-feedback-ignore', '');
+    feedbackButton.addEventListener('click', () => {
+        const trigger = document.body.querySelector('#contextualFeedbackButton');
+        if (trigger && !trigger.hidden) trigger.click();
+    });
+    function syncFeedbackButton() {
+        const trigger = document.body.querySelector('#contextualFeedbackButton');
+        feedbackButton.hidden = !trigger || trigger.hidden;
+    }
     const status = element('p', 'Klantgegevens laden…', 'customer-editor-status');
     status.id = `customer-editor-status-${editorId}`;
     status.setAttribute('role', 'status');
@@ -121,7 +117,9 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     const dismiss = element('button', 'Sluiten', 'btn btn-secondary');
     dismiss.type = 'button';
     actions.append(dismiss);
-    header.append(title, close);
+    const headerActions = element('div', '', 'customer-editor-header-actions');
+    headerActions.append(feedbackButton, close);
+    header.append(title, headerActions);
     card.append(header, context, status, content, actions);
     dialog.append(card);
     document.body.append(dialog);
@@ -137,13 +135,11 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     }
     function lockOtherSections(activeRegion) {
         if (lockedControls.length) return;
-        for (const region of content.children) {
-            if (region === activeRegion) continue;
-            for (const tag of ['input', 'button', 'select']) {
-                for (const control of region.querySelectorAll(tag)) {
-                    lockedControls.push([control, control.disabled]);
-                    control.disabled = true;
-                }
+        for (const tag of ['input', 'button', 'select']) {
+            for (const control of content.querySelectorAll(tag)) {
+                if (activeRegion.contains(control)) continue;
+                lockedControls.push([control, control.disabled]);
+                control.disabled = true;
             }
         }
     }
@@ -166,6 +162,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
         dialog.remove();
         editors.delete(key);
     });
+    syncFeedbackButton();
     dialog.showModal();
     const personId = String(customer.personId || customer.id);
     const credentialKey = customer.credentialKey;
@@ -184,16 +181,103 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             : model.capabilities.roleCanWrite
             ? 'Bewerken is tijdelijk niet beschikbaar. De gegevens hieronder zijn alleen-lezen.'
             : 'Je rol geeft alleen leestoegang tot deze klantgegevens.';
+        const telephone = element('section', '', 'customer-editor-telephone');
+        telephone.append(recordText('h3', 'telephony'));
         for (const [section, config] of Object.entries(sections)) {
-            renderSection(section, config, model);
-            if (section === 'person') content.append(marketingPreferenceSection(model.marketingPreferences));
+            const isTelephone = section === 'phone' || section === 'mobile';
+            renderSection(section, config, model, isTelephone ? telephone : content);
+            if (section === 'person') renderMarketing(model);
+            if (section === 'mobile') content.append(telephone);
+        }
+        return model;
+    }
+
+    function renderMarketing(model) {
+        const region = element('section');
+        region.setAttribute('data-customer-section', 'marketing');
+        region.append(recordText('h3', 'marketing'));
+        content.append(region);
+        const preferences = model.marketingPreferences;
+        if (!preferences) {
+            region.append(recordText('p', 'marketingUnavailable', 'customer-editor-empty'));
+            return;
+        }
+
+        const editable = Boolean(model.marketingVersion && model.capabilities.operations['marketing.update']?.enabled);
+        for (const [channel, label] of Object.entries(marketingChannels)) {
+            const form = element('form', '', 'customer-editor-marketing-form');
+            form.setAttribute('data-marketing-channel', channel);
+            const group = element('fieldset', '', 'customer-editor-optin');
+            group.append(recordText('legend', label));
+            const initial = preferences[channel] === true ? 'yes' : preferences[channel] === false ? 'no' : '';
+            const choices = element('div', '', 'customer-editor-optin-choices');
+            for (const [value, key] of Object.entries(preferenceOptions)) {
+                const textLabel = element('label');
+                const input = element('input');
+                input.type = 'radio';
+                input.name = 'preference';
+                input.value = value;
+                input.checked = value === initial;
+                input.disabled = !editable;
+                input.setAttribute('data-feedback-sensitive', 'marketing-preference');
+                const translation = `indexHtml.text.${key}`;
+                const labelText = element('span', t(translation));
+                labelText.setAttribute('data-i18n', translation);
+                textLabel.append(input, labelText);
+                choices.append(textLabel);
+            }
+            group.append(choices);
+            form.append(group);
+            if (editable) {
+                const save = recordText('button', 'savePreference', 'btn btn-primary');
+                save.type = 'submit';
+                save.disabled = true;
+                const feedback = element('p', '', 'customer-editor-feedback');
+                feedback.setAttribute('role', 'status');
+                feedback.setAttribute('data-feedback-public', '');
+                form.append(save, feedback);
+                form.addEventListener('change', () => {
+                    dirty = new FormData(form).get('preference') !== initial;
+                    save.disabled = !dirty;
+                    if (dirty) lockOtherSections(form);
+                    else unlockOtherSections();
+                });
+                form.addEventListener('submit', async event => {
+                    event.preventDefault();
+                    if (saving || requiresReload || !isCurrent()) return;
+                    const preference = new FormData(form).get('preference');
+                    if (preference === null || preference === initial) return;
+                    saving = true;
+                    group.disabled = save.disabled = close.disabled = dismiss.disabled = true;
+                    try {
+                        await api.request('PATCH', `/api/v1/persons/${encodeURIComponent(personId)}/marketing-preferences/${channel}`,
+                            { credentialKey, expectedVersion: model.marketingVersion, changes: { preference } },
+                            { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+                        const updated = await load();
+                        dirty = false;
+                        if (isCurrent()) await refresh();
+                        const expected = preference === '' ? null : preference === 'yes';
+                        status.textContent = updated?.marketingPreferences?.[channel] === expected
+                            ? 'Opgeslagen en opnieuw uit de bron geladen.'
+                            : 'De voorkeur kon na het opslaan niet in Abel worden bevestigd.';
+                        content.querySelector(`[data-marketing-channel="${channel}"] input:checked`)?.focus();
+                    } catch (error) {
+                        requiresReload = true;
+                        feedback.textContent = 'De voorkeur kon niet worden bevestigd. Sluit dit venster en laad de gegevens opnieuw.';
+                    } finally {
+                        group.disabled = requiresReload;
+                        saving = close.disabled = dismiss.disabled = false;
+                    }
+                });
+            }
+            region.append(form);
         }
     }
 
-    function renderSection(section, config, model) {
+    function renderSection(section, config, model, container) {
         const region = element('section');
         region.setAttribute('data-customer-section', section);
-        const heading = recordText('h3', section);
+        const heading = recordText(container === content ? 'h3' : 'h4', section);
         region.append(heading);
         const items = model.sections[section] || [];
         const list = element('ul', '', 'customer-editor-records');
@@ -213,9 +297,10 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
         feedback.setAttribute('data-feedback-public', '');
         detail.append(selectedTitle, selectedSummary, form, feedback);
         region.append(list, detail);
-        content.append(region);
+        container.append(region);
         const recordButtons = [];
         let selectedIndex = '';
+        let moving = false;
         let submitListener = null;
 
         function isEditable(item, create = false) {
@@ -237,14 +322,15 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
         function focusDetail() {
             form.querySelector('input')?.focus();
         }
-        function selectRecord(index) {
+        function selectRecord(index, reportMove = false) {
             if (saving) return;
-            if (selectedIndex === index) { focusDetail(); return; }
+            if (selectedIndex === index && moving === reportMove) { focusDetail(); return; }
             if (dirty && !window.confirm(t('customerEditorRecords.discardChanges'))) {
                 recordButtons.find(button => button.getAttribute('data-customer-record-index') === selectedIndex)?.focus();
                 return;
             }
             selectedIndex = index;
+            moving = reportMove;
             dirty = false;
             unlockOtherSections();
             choose();
@@ -260,7 +346,11 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             const summary = element('p', summaryFor(item), 'customer-editor-record-summary');
             if (summary.textContent) summary.setAttribute('data-feedback-sensitive', sectionSensitivity[section]);
             else summary.append(recordText('span', 'noValue'));
-            const validity = recordText('p', 'validityUnavailable', 'customer-editor-record-validity');
+            const hasValidity = item.validFrom || item.validUntil;
+            const validity = hasValidity
+                ? element('p', validityText(item), 'customer-editor-record-validity')
+                : recordText('p', 'validityUnavailable', 'customer-editor-record-validity');
+            if (hasValidity) validity.setAttribute('data-feedback-sensitive', sectionSensitivity[section]);
             const action = recordText('button', isEditable(item) ? 'edit' : 'view', 'btn btn-secondary customer-editor-record-action');
             action.type = 'button';
             action.id = `customer-editor-${editorId}-${section}-record-${index}-action`;
@@ -270,13 +360,27 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             action.setAttribute('data-customer-record-index', String(index));
             action.addEventListener('click', () => selectRecord(String(index)));
             recordButtons.push(action);
-            identity.append(title, summary, validity);
-            row.append(identity, action);
+            identity.append(title, summary);
+            if (['address', 'bank'].includes(section)) identity.append(validity);
+            const rowActions = element('div', '', 'customer-editor-row-actions');
+            rowActions.append(action);
+            if (section === 'address' && isEditable(item)) {
+                const move = recordText('button', 'reportMove', 'btn btn-secondary');
+                move.type = 'button';
+                move.setAttribute('aria-controls', detail.id);
+                move.setAttribute('aria-expanded', 'false');
+                move.setAttribute('data-customer-move-index', String(index));
+                move.addEventListener('click', () => selectRecord(String(index), true));
+                recordButtons.push(move);
+                rowActions.append(move);
+            }
+            row.append(identity, rowActions);
             list.append(row);
         });
         if (!items.length) region.append(recordText('p', 'empty', 'customer-editor-empty'));
-        if (section === 'bank') {
-            const create = recordText('button', 'newBank', 'btn btn-secondary customer-editor-record-action');
+        const createLabel = { bank: 'newBank', phone: 'newPhone', mobile: 'newMobile' }[section];
+        if (createLabel && model.capabilities.operations[`${section}.create`]?.enabled) {
+            const create = recordText('button', createLabel, 'btn btn-secondary customer-editor-record-action');
             create.type = 'button';
             create.setAttribute('aria-controls', detail.id);
             create.setAttribute('aria-expanded', 'false');
@@ -293,7 +397,8 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             feedback.setAttribute('data-state', '');
             detail.hidden = selectedIndex === '';
             for (const button of recordButtons) {
-                button.setAttribute('aria-expanded', String(button.getAttribute('data-customer-record-index') === selectedIndex));
+                const indexAttribute = moving ? 'data-customer-move-index' : 'data-customer-record-index';
+                button.setAttribute('aria-expanded', String(button.getAttribute(indexAttribute) === selectedIndex));
             }
             if (selectedIndex === '') return;
             const create = selectedIndex === 'new';
@@ -301,7 +406,8 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             const operation = `${section}.${create ? 'create' : 'update'}`;
             const hasIdentity = create || item.id !== null;
             const editable = isEditable(item, create);
-            if (create) selectedTitle.append(recordText('span', 'newBank'));
+            if (moving) selectedTitle.append(recordText('span', 'reportMove'));
+            else if (create) selectedTitle.append(recordText('span', createLabel));
             else appendRecordTitle(selectedTitle, Number(selectedIndex));
             selectedSummary.textContent = create ? '' : summaryFor(item);
             const controls = {};
@@ -310,17 +416,34 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 const address = element('div');
                 address.innerHTML = renderAddressFields(addressPrefix, { source: true });
                 form.append(address);
-                for (const [suffix, value] of Object.entries(initialAddress)) {
+                const shownAddress = moving ? sourceAddressValues({ isoCountryCode: 'NL' }) : initialAddress;
+                for (const [suffix, value] of Object.entries(shownAddress)) {
                     const input = address.querySelector(`#${addressPrefix}${suffix}`);
                     input.setAttribute('aria-describedby', feedback.id);
                     input.name = sourceAddressInputName(suffix);
                     input.value = value;
                     input.readOnly = !editable || ['HouseExt', 'CountryCode'].includes(suffix);
+                    if (moving && ['PostalCode', 'HouseNumber', 'Address', 'City'].includes(suffix)) input.required = true;
                     controls[suffix] = input;
                 }
                 const markDirty = () => { if (editable) { dirty = true; lockOtherSections(region); } };
                 address.addEventListener('input', markDirty);
                 address.addEventListener('change', markDirty);
+                if (editable) {
+                    for (const [field, label] of [['changeStartDate', 'changeFrom'], ['changeEndDate', 'changeUntil']]) {
+                        const row = recordText('label', label);
+                        const input = element('input', '', 'form-control');
+                        input.type = 'date';
+                        input.name = field;
+                        input.required = moving && field === 'changeStartDate';
+                        input.setAttribute('aria-describedby', feedback.id);
+                        input.setAttribute('data-feedback-sensitive', 'date');
+                        input.addEventListener('input', markDirty);
+                        controls[field] = input;
+                        row.append(input);
+                        form.append(row);
+                    }
+                }
             } else {
                 for (const [field, label] of Object.entries(config.fields)) {
                     const readonlyGender = !editable && section === 'person' && field === 'salutation';
@@ -351,7 +474,9 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             }
             const fieldActions = element('div', '', 'customer-editor-actions');
             form.append(fieldActions);
-            const save = element('button', create ? 'Bankrekening toevoegen' : `${config.title} opslaan`, 'btn btn-primary');
+            const save = moving ? recordText('button', 'saveMove', 'btn btn-primary')
+                : create ? recordText('button', section === 'bank' ? 'addBank' : createLabel, 'btn btn-primary')
+                    : element('button', `${config.title} opslaan`, 'btn btn-primary');
             save.type = 'submit';
             save.disabled = !editable;
             fieldActions.append(save);
@@ -361,7 +486,8 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             reset.addEventListener('click', () => {
                 if (saving || !editable) return;
                 endAddressSessions(form);
-                for (const [field, input] of Object.entries(controls)) input.value = (initialAddress || item.fields)[field] || '';
+                const original = moving ? sourceAddressValues({ isoCountryCode: 'NL' }) : initialAddress || item.fields;
+                for (const [field, input] of Object.entries(controls)) input.value = original[field] || '';
                 dirty = false;
                 unlockOtherSections();
             });
@@ -385,6 +511,11 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 if (!editable || saving) return;
                 const values = Object.fromEntries(Object.entries(controls).map(([field, input]) => [field, input.value]));
                 const changes = initialAddress ? sourceAddressChanges(initialAddress, values) : {};
+                if (initialAddress) {
+                    for (const field of ['changeStartDate', 'changeEndDate']) {
+                        if (values[field]) changes[field] = values[field];
+                    }
+                }
                 if (!initialAddress) {
                     for (const [field, value] of Object.entries(values)) {
                         if (value !== (item.fields[field] || '')) changes[field] = value;

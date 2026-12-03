@@ -25,7 +25,8 @@ final class CustomerEditingService
         $capabilities = $this->policy->capabilities();
         $person = $this->loadPerson($personId, $credentialKey);
         try {
-            $preferences = $this->persons->getMarketingPreferences($personId, $credentialKey);
+            $attributes = $this->persons->getAdditionalData($personId, $credentialKey);
+            $preferences = MarketingPreferences::forDate($attributes, MarketingPreferences::today());
         } catch (\RuntimeException) {
             // Keep the verified profile readable during an additional-data outage.
             $preferences = null;
@@ -34,6 +35,9 @@ final class CustomerEditingService
         if ($capabilities['operations']['person.update']['enabled']) {
             $editing['version'] = $this->snapshot->version($person, $credentialKey);
         }
+        $editing['marketingVersion'] = isset($attributes) && $capabilities['operations']['marketing.update']['enabled']
+            ? $this->snapshot->version(['person' => $person, 'additionalData' => $attributes], $credentialKey)
+            : null;
 
         return $editing + [
             'marketingPreferences' => $preferences,
@@ -63,6 +67,9 @@ final class CustomerEditingService
 
         // Must run before resolving source credentials or making any database change.
         $this->policy->requireMutation($operation);
+        if ('marketing.update' === $operation) {
+            MarketingPreferences::attributeId((string) $resourceId);
+        }
 
         if (!is_string($version) || !preg_match('/^[a-f0-9]{64}$/D', $version)) {
             throw new ApiProblemException(428, 'version_required', 'Reload the source version before saving');

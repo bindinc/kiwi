@@ -10,6 +10,27 @@ use PHPUnit\Framework\TestCase;
 
 final class CustomerEditingSnapshotTest extends TestCase
 {
+    public function testAddressAndBankValidityOnlyUseActualSourceDates(): void
+    {
+        $snapshot = (new CustomerEditingSnapshot())->build([
+            'rId' => '123',
+            'contacts' => ['addresses' => [
+                ['rId' => 'a1', 'startDate' => '2025-01-03', 'endDate' => '2027-01-02'],
+                ['rId' => 'a2', 'startDate' => '2027-01-03'],
+            ]],
+            'payments' => ['ibanItems' => [
+                ['rId' => 'b1', 'iban' => 'SYNTHETIC0001', 'validFrom' => '2025-02-01', 'validUntil' => '2025-02-31'],
+            ]],
+        ])['sections'];
+
+        self::assertSame('2025-01-03', $snapshot['address'][0]['validFrom']);
+        self::assertSame('2027-01-02', $snapshot['address'][0]['validUntil']);
+        self::assertSame('2027-01-03', $snapshot['address'][1]['validFrom']);
+        self::assertArrayNotHasKey('validUntil', $snapshot['address'][1]);
+        self::assertSame('2025-02-01', $snapshot['bank'][0]['validFrom']);
+        self::assertArrayNotHasKey('validUntil', $snapshot['bank'][0]);
+    }
+
     public function testMissingIdsAreNeverInferredFromPositionAndBanksAreMasked(): void
     {
         $snapshot = (new CustomerEditingSnapshot())->build([

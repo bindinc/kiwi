@@ -142,6 +142,11 @@ final class PersonSearchClient
 
     public function getMarketingPreferences(string $personId, string $credentialName): array
     {
+        return MarketingPreferences::forDate($this->getAdditionalData($personId, $credentialName), MarketingPreferences::today());
+    }
+
+    public function getAdditionalData(string $personId, string $credentialName): array
+    {
         $url = $this->buildPersonUrl($personId).'/additionaldata';
         $attributes = [];
         $page = 0;
@@ -163,8 +168,7 @@ final class PersonSearchClient
             ++$page;
         } while ($page < $totalPages);
 
-        $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Amsterdam'));
-        return MarketingPreferences::forDate($attributes, $today->format('Y-m-d'));
+        return $attributes;
     }
 
     public function getMainAddress(string $personId, string $credentialName): array

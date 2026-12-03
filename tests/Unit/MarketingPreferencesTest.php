@@ -34,4 +34,36 @@ final class MarketingPreferencesTest extends TestCase
         ];
         self::assertSame(['phone' => null, 'email' => null, 'post' => null], MarketingPreferences::forDate($attributes, '2026-12-03'));
     }
+
+    public function testUpdatingAnExistingPreferenceKeepsOtherFieldsAndUsesItsSourceIdentity(): void
+    {
+        $attributes = [['rId' => '5006', 'additionalItems' => [
+            ['itemNo' => 12, 'startDate' => '2025-01-01', 'values' => ['Optin' => 'N', 'Origin' => 'Abel']],
+        ]]];
+
+        $update = MarketingPreferences::writeDefinition($attributes, 'email', 'yes');
+        self::assertSame('PATCH', $update['method']);
+        self::assertSame('5006/12', $update['suffix']);
+        self::assertSame(['itemNo' => 12, 'values' => ['Optin' => 'Y', 'Origin' => 'Abel'], 'startDate' => '2025-01-01'], $update['payload']);
+
+        $clear = MarketingPreferences::writeDefinition($attributes, 'email', '');
+        self::assertSame('', $clear['payload']['values']['Optin']);
+    }
+
+    public function testNewPreferenceEndsBeforeAnAlreadyScheduledPeriod(): void
+    {
+        $today = new \DateTimeImmutable(MarketingPreferences::today());
+        $future = $today->modify('+3 days')->format('Y-m-d');
+        $attributes = [['rId' => '5005', 'additionalItems' => [
+            ['itemNo' => 15, 'startDate' => $future, 'values' => ['Optin' => 'Y']],
+        ]]];
+
+        $create = MarketingPreferences::writeDefinition($attributes, 'phone', 'no');
+        self::assertSame('POST', $create['method']);
+        self::assertSame('5005', $create['suffix']);
+        self::assertSame([
+            'startDate' => $today->format('Y-m-d'), 'values' => ['Optin' => 'N'],
+            'endDate' => $today->modify('+2 days')->format('Y-m-d'),
+        ], $create['payload']);
+    }
 }

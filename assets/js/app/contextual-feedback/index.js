@@ -27,6 +27,7 @@ async function startFeedbackFlow({ button, documentRef, windowRef }) {
         return;
     }
     const captureAbort = new AbortController();
+    let sourceDialog = null;
     const flow = { open };
     flowsByDocument.set(documentRef, flow);
     await open();
@@ -39,6 +40,7 @@ async function startFeedbackFlow({ button, documentRef, windowRef }) {
         if (!isCurrent()) return;
         const opener = documentRef.activeElement && documentRef.activeElement !== documentRef.body
             ? documentRef.activeElement : button;
+        sourceDialog = opener.closest?.('dialog[open]') || null;
         button.disabled = true;
         button.classList.add('is-active');
         await openFeedbackDialog({
@@ -91,7 +93,7 @@ async function startFeedbackFlow({ button, documentRef, windowRef }) {
 
     async function captureScreenshot() {
         button.title = feedbackText('picker.selectTarget');
-        const selection = await selectScreenshotTarget({ documentRef, windowRef, signal: captureAbort.signal });
+        const selection = await selectScreenshotTarget({ documentRef, windowRef, sourceDialog, signal: captureAbort.signal });
         if (!isCurrent()) return null;
         if (!selection) {
             button.title = feedbackText('button.title');
@@ -135,7 +137,7 @@ async function startFeedbackFlow({ button, documentRef, windowRef }) {
     }
 }
 
-function selectScreenshotTarget({ documentRef, windowRef, signal }) {
+function selectScreenshotTarget({ documentRef, windowRef, sourceDialog, signal }) {
     return new Promise((resolve) => {
         let cleanup = null;
         function finish(selection) {
@@ -147,6 +149,7 @@ function selectScreenshotTarget({ documentRef, windowRef, signal }) {
         cleanup = startElementPicker({
             documentRef,
             windowRef,
+            surface: sourceDialog?.open ? sourceDialog : documentRef.body,
             onCancel: cancel,
             onSelect: finish
         });
