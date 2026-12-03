@@ -10,6 +10,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Added
 
+- Show Abel complaint codes alongside their reasons in customer and subscription history. [sc-208522]
 - Show current Abel email, telephone and direct marketing preferences in customer details. [sc-208498]
 
 ### Security

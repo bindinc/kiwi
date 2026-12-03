@@ -301,6 +301,33 @@ final class PersonSearchClientTest extends TestCase
         self::assertStringEndsWith('/orders/11/complaints?page=1&pagesize=20', $list->getRequestUrl());
     }
 
+    public function testComplaintHistoryDisplaysCodesWithTheirSourceOrCatalogDescriptions(): void
+    {
+        $path = $this->writeClientSecretsFileWithNamedCredentials(['demo' => ['username' => 'demo', 'password' => 'test']]);
+        $entries = [
+            ['complaintType' => ['name' => 'NB']],
+            ['complaintType' => ['name' => 'MA', 'description' => 'MA']],
+            ['reason' => ['description' => 'MG']],
+            ['complaintType' => ['name' => 'BG'], 'reason' => ['description' => 'Beschadigde gids']],
+            ['complaintType' => ['name' => 'NB', 'description' => 'Bronomschrijving'], 'reason' => ['description' => 'Bezorging']],
+            ['complaintType' => ['name' => 'ZZ']],
+            ['reason' => ['name' => 'XY', 'description' => 'Historische reden']],
+            [],
+        ];
+        $http = new MockHttpClient([
+            new MockResponse('{"access_token":"fixture","expires_in":3600}'),
+            new MockResponse('{"rId":"11","customer":{"rId":"selected"}}'),
+            new MockResponse(json_encode(['content' => $entries], JSON_THROW_ON_ERROR)),
+        ]);
+
+        $history = $this->createClient($http, dirname($path))->getOrderHistory('selected', 'demo', '11', 'complaints', 0);
+
+        self::assertSame([
+            'NB · Niet ontvangen', 'MA · Misdruk adres', 'MG · Misdruk gids', 'BG · Beschadigde gids',
+            'NB · Bronomschrijving · Bezorging', 'ZZ', 'XY · Historische reden', null,
+        ], array_column($history['items'], 'label'));
+    }
+
     public function testUnauthorizedSearchRetriesWithFreshToken(): void
     {
         $clientSecretsPath = $this->writeClientSecretsFile([

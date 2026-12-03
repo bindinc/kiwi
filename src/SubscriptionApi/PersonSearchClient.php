@@ -11,6 +11,14 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class PersonSearchClient
 {
+    // Webabo GET /complaints/reasons, verified across all ten configured profiles on 2026-12-03.
+    private const COMPLAINT_REASONS = [
+        'NB' => 'Niet ontvangen',
+        'MA' => 'Misdruk adres',
+        'MG' => 'Misdruk gids',
+        'BG' => 'Beschadigde gids',
+    ];
+
     public function __construct(
         private readonly HupApiConfigProvider $configProvider,
         private readonly WebaboAccessTokenProvider $accessTokenProvider,
@@ -98,13 +106,38 @@ final class PersonSearchClient
                 $complaint = 'complaints' === $section;
                 $items[] = [
                     'start' => $entry['startDate'] ?? null, 'end' => $entry['endDate'] ?? null,
-                    'label' => $complaint ? ($entry['reason']['description'] ?? $entry['complaintType']['name'] ?? null)
+                    'label' => $complaint ? self::complaintLabel($entry)
                         : ($entry['intermissionType']['description'] ?? null),
                     'memo' => $complaint ? ($entry['memo']['text'] ?? null) : ($entry['memo'] ?? null),
                 ];
             }
         }
         return ['items' => $items, 'hasMore' => $page + 1 < ($result['totalPages'] ?? 1)];
+    }
+
+    private static function complaintLabel(array $entry): ?string
+    {
+        $type = $entry['complaintType'] ?? [];
+        $reason = $entry['reason'] ?? [];
+        $code = trim($type['name'] ?? '');
+        $description = trim($type['description'] ?? '');
+        $category = trim($reason['description'] ?? '');
+
+        if ('' === $code && '' === $description) {
+            $code = trim($reason['name'] ?? '') ?: $category;
+        }
+        if ('' === $description || 0 === strcasecmp($description, $code)) {
+            $description = self::COMPLAINT_REASONS[strtoupper($code)] ?? '';
+        }
+
+        $parts = [];
+        foreach ([$code, $description, $category] as $part) {
+            if ('' !== $part) {
+                $parts[mb_strtolower($part)] ??= $part;
+            }
+        }
+
+        return [] === $parts ? null : implode(' · ', $parts);
     }
 
     public function getMarketingPreferences(string $personId, string $credentialName): array
