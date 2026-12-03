@@ -189,16 +189,22 @@ HTML;
                     foreach (\App\SubscriptionApi\CustomerMutationInput::FIELDS[$customerOperation] as $field) {
                         $properties[$field] = ['type' => 'string', 'maxLength' => 254];
                     }
-                    $operation['description'] = 'Requires admin, supervisor or user, an unexpired verified session and CSRF. New source writes remain disabled pending verified upstream atomic version controls. No automatic retry on an uncertain result.';
+                    if ('address.update' === $customerOperation) {
+                        $properties['changeStartDate'] = $properties['changeEndDate'] = ['type' => 'string', 'format' => 'date'];
+                    }
+                    if ('marketing.update' === $customerOperation) {
+                        $properties['preference'] = ['type' => 'string', 'enum' => ['yes', 'no', '']];
+                    }
+                    $operation['description'] = 'Requires admin, supervisor or user, an unexpired verified session and CSRF. POST and PATCH are available on Preview with personal routing to AbelT. Kiwi serializes its own writes and compares the latest source data before sending. No automatic retry on an uncertain result.';
                     $operation['parameters'] = array_merge($operation['parameters'] ?? [], [
                         ['in' => 'header', 'name' => 'X-CSRF-Token', 'required' => true, 'schema' => ['type' => 'string']],
                         ['in' => 'header', 'name' => 'Idempotency-Key', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid']],
                     ]);
                     $operation['requestBody'] = ['required' => true, 'content' => ['application/json' => ['schema' => [
-                        'type' => 'object', 'additionalProperties' => false, 'required' => ['credentialKey', 'changes'],
+                        'type' => 'object', 'additionalProperties' => false, 'required' => ['credentialKey', 'expectedVersion', 'changes'],
                         'properties' => [
                             'credentialKey' => ['type' => 'string', 'description' => 'Configured source credential selector; never grants permissions'],
-                            'expectedVersion' => ['type' => 'string', 'nullable' => true, 'description' => 'Supplier version; unavailable until the source concurrency contract is verified'],
+                            'expectedVersion' => ['type' => 'string', 'description' => 'Opaque snapshot version returned by the customer editing GET (marketingVersion for marketing preferences)'],
                             'changes' => ['type' => 'object', 'additionalProperties' => false, 'properties' => (object) $properties],
                         ],
                     ]]]];

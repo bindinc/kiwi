@@ -118,7 +118,42 @@ export function getSubscriptionDurationDisplay(subscription) {
     return 'Oude prijsstructuur';
 }
 
+export function searchPhoneDigits(value) {
+    return String(value || '').replace(/\D/g, '').replace(/^(?:0031|31)([1-9]\d{8})$/, '0$1');
+}
+
+export function matchesSearchHouse(person, query) {
+    const house = [person.houseNumber, person.houseNumberAddition].filter(Boolean).join(' ').trim().toUpperCase();
+    const requested = String(query || '').trim().toUpperCase();
+    return !requested || requested === house || house.match(/^\d+/)?.[0] === requested;
+}
+
+export function matchesSearchName(person, query) {
+    const name = String(query || '').trim().replace(/\s+/gu, ' ');
+    const first = String(person.firstName || '').toLowerCase();
+    const last = String(person.lastName || '').toLowerCase();
+    const surname = [person.middleName, last].filter(Boolean).join(' ').toLowerCase();
+    const initials = String(person.initials || '').replace(/[. ]/g, '').toUpperCase();
+
+    function matchesParts(given, family) {
+        if (!surname.includes(family.toLowerCase())) return false;
+        if (first.includes(given.toLowerCase())) return true;
+        const letters = given.replace(/[. ]/g, '').toUpperCase();
+        const looksLikeInitials = /^(?:\p{L}[. ]+)+\p{L}?$/u.test(given) || /^\p{Lu}{2,4}$/u.test(given) || /^\p{L}$/u.test(given);
+        return looksLikeInitials && initials.startsWith(letters);
+    }
+
+    const comma = name.indexOf(',');
+    if (comma !== -1) return matchesParts(name.slice(comma + 1).trim(), name.slice(0, comma).trim());
+    if (first.includes(name.toLowerCase()) || surname.includes(name.toLowerCase())) return true;
+    const words = name.split(' ');
+    return words.some((_, i) => i > 0 && matchesParts(words.slice(0, i).join(' '), words.slice(i).join(' ')));
+}
+
 const legacySubscriptionHelpers = Object.freeze({
+    matchesSearchName,
+    matchesSearchHouse,
+    searchPhoneDigits,
     MIN_SUB_NUMBER,
     MAX_SUB_NUMBER,
     NAME_INSERTION_PREFIXES,

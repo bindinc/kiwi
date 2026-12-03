@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\SubscriptionApi;
 
+use App\CustomerSearch\SearchFields;
 use App\Webabo\HupApiConfigProvider;
 use App\Webabo\HupApiCredential;
 
@@ -19,10 +20,15 @@ final class MultiCredentialPersonSearchService
      * @param array<string, scalar|null> $queryParameters
      * @param list<string> $allowedDivisionIds
      * @param list<string> $allowedMandants
+     * @param list<array<string,string>> $nameQueries
      * @return array<int, CredentialPersonSearchResult>
      */
-    public function search(array $queryParameters, array $allowedDivisionIds = [], array $allowedMandants = []): array
-    {
+    public function search(
+        array $queryParameters,
+        array $allowedDivisionIds = [],
+        array $allowedMandants = [],
+        array $nameQueries = [[]],
+    ): array {
         $results = [];
         $failedCredentials = [];
         $lastException = null;
@@ -30,7 +36,7 @@ final class MultiCredentialPersonSearchService
         foreach ($this->findSearchableCredentials($allowedDivisionIds, $allowedMandants) as $credential) {
             try {
                 $credentialQuery = $this->buildCredentialQuery($queryParameters, $credential);
-                $payload = $this->personSearchClient->search($credentialQuery, $credential->name);
+                $payload = $this->searchNames($credentialQuery, $credential->name, $nameQueries);
 
                 $results[] = new CredentialPersonSearchResult($credential, $payload);
             } catch (\Throwable $exception) {
@@ -47,6 +53,63 @@ final class MultiCredentialPersonSearchService
         }
 
         return $results;
+    }
+
+    private function searchNames(array $query, string $credentialName, array $nameQueries): array
+    {
+        if (1 === count($nameQueries)) {
+            return $this->searchCredential(array_replace($query, $nameQueries[0]), $credentialName);
+        }
+
+        $people = [];
+        foreach ($nameQueries as $nameQuery) {
+            $page = $this->searchCredential(array_replace($query, $nameQuery), $credentialName);
+            foreach ($page['content'] ?? [] as $person) {
+                if (isset($person['personId'])) {
+                    $people[$person['personId']] = $person;
+                }
+            }
+        }
+
+        return ['content' => array_values($people)];
+    }
+
+    private function searchCredential(array $query, string $credentialName): array
+    {
+        $variants = SearchFields::phoneQueries((string) ($query['phone'] ?? ''));
+        if (1 === count($variants)) {
+            return $this->personSearchClient->search($query, $credentialName);
+        }
+
+        // Abel accepts a single phone string. A shared phone number can belong to several people.
+        $people = [];
+        $accepted = false;
+        $invalidFormat = null;
+        foreach ($variants as $phone) {
+            $query['phone'] = $phone;
+            try {
+                $page = $this->personSearchClient->search($query, $credentialName);
+            } catch (SubscriptionApiResponseException $error) {
+                if (400 !== $error->getStatusCode()) {
+                    throw $error;
+                }
+                $invalidFormat = $error;
+                continue;
+            }
+
+            $accepted = true;
+            foreach ($page['content'] ?? [] as $person) {
+                if (isset($person['personId'])) {
+                    $people[$person['personId']] = $person;
+                }
+            }
+        }
+
+        if (!$accepted && null !== $invalidFormat) {
+            throw $invalidFormat;
+        }
+
+        return ['content' => array_values($people)];
     }
 
     /**

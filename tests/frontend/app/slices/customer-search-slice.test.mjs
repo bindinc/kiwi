@@ -148,7 +148,7 @@ async function testAcceptedQuerySnapshotSurvivesPendingAndOutOfOrderSearches() {
         assert.ok(nodes.resultsTitle.textContent.includes('Naam: Latest MixedCase'));
         assert.equal(nodes.resultsRange.textContent, 'Toont 1-3 van 3');
         assert.equal(nodes.searchName.value, 'Unsent draft');
-        assert.equal(new URL(pending[1].url, 'https://synthetic.invalid').searchParams.get('name'), 'latest mixedcase', 'business query normalization remains unchanged');
+        assert.equal(new URL(pending[1].url, 'https://synthetic.invalid').searchParams.get('name'), 'Latest MixedCase', 'preserve case for compact initials');
         assert.equal(pending.length, 2);
         assert.equal(posts, 0);
     });
@@ -651,8 +651,8 @@ function testBuildSearchParamsIncludesEmailFilter() {
 
     assert.equal(params.get('customerNumber'), '11860448');
     assert.equal(params.get('email'), 'klant@example.org');
-    assert.equal(params.get('iban'), 'NL00BANK0123456789');
-    assert.equal(params.get('birthDate'), '1980-07-22');
+    assert.equal(params.get('iban'), null);
+    assert.equal(params.get('birthDate'), null);
     assert.equal(params.get('mandants'), 'KRONCRV,HMC');
     assert.equal(params.get('page'), '1');
     assert.equal(params.get('pageSize'), '200');
@@ -741,8 +741,8 @@ function testBuildSearchQueryLabelIncludesEmailAndPhone() {
         assert.equal(label.includes('Klantnummer: 11860448'), true);
         assert.equal(label.includes('Telefoon: 0612345678'), true);
         assert.equal(label.includes('E-mail: klant@example.org'), true);
-        assert.equal(label.includes('IBAN: NL00BANK0123456789'), true);
-        assert.equal(label.includes('Geboortedatum: 1980-07-22'), true);
+        assert.equal(label.includes('IBAN'), false);
+        assert.equal(label.includes('Geboortedatum'), false);
         assert.equal(label.includes('Mandant: KRO-NCRV, TROS'), true);
     } finally {
         if (previousDocument === undefined) {
@@ -778,6 +778,10 @@ function testSelectedCustomerKeepsSourceIdentity() {
 }
 
 async function run() {
+    const person = { id: 21, firstName: '', initials: 'C.T.', middleName: 'van', lastName: 'Dijk', subscriptions: [] };
+    const initialsMarkup = __customerSearchTestUtils.renderCustomerRow(person);
+    assert.match(initialsMarkup, /class="initials-value"[^>]*>C\.T\.<\/span>/);
+
     testSearchSummaryCountsAndLiveLocaleChange();
     await testNativeLocaleRefreshKeepsRealSearchMetadataAndRetainedWorkspace();
     await testAcceptedQuerySnapshotSurvivesPendingAndOutOfOrderSearches();

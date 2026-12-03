@@ -79,6 +79,8 @@ final class CustomerControllerTest extends WebTestCase
             ]),
         ];
 
+        $responses[] = $this->createSearchResponse([]);
+        $responses[] = $this->createSearchResponse([]);
         $httpClient = $this->createMockHttpClient($requests, $responses);
         $client = $this->createAuthenticatedClient();
         static::getContainer()->set(
@@ -106,11 +108,11 @@ final class CustomerControllerTest extends WebTestCase
         self::assertSame('14', $payload['items'][0]['divisionId']);
         self::assertSame('subscription-api', $payload['items'][0]['sourceSystem']);
 
-        self::assertCount(2, $requests);
+        self::assertCount(4, $requests);
         self::assertSame('POST', $requests[0]['method']);
         self::assertSame('https://example.invalid/token', $requests[0]['url']);
         self::assertSame(
-            'https://example.invalid/subscription/public/personsearch?page=0&pagesize=10&name=Jane+van+Dijk&email=jane%40example.org&divisionid=14',
+            'https://example.invalid/subscription/public/personsearch?page=0&pagesize=10&name=van+Dijk&email=jane%40example.org&divisionid=14&firstname=Jane',
             $requests[1]['url'],
         );
 
@@ -122,6 +124,133 @@ final class CustomerControllerTest extends WebTestCase
         self::assertContains('email', $auditEvent['metadata']['filterFields']);
         self::assertStringNotContainsString('Jane van Dijk', json_encode($auditEvent['metadata'], \JSON_THROW_ON_ERROR));
         self::assertStringNotContainsString('jane@example.org', json_encode($auditEvent['metadata'], \JSON_THROW_ON_ERROR));
+    }
+
+    /** @dataProvider customerNumberSearchCases */
+    public function testReadCustomersByCustomerNumberAlone(string $number, array $content, array $expectedIds): void
+    {
+        $this->useSubscriptionApiClientSecrets([
+            'tvk' => [
+                'username' => 'tvk-user',
+                'password' => 'tvk-password',
+                'client_search' => 'yes',
+                'divisionid' => '14',
+            ],
+        ]);
+
+        $requests = [];
+        $responses = [$this->createTokenResponse('search-token'), $this->createSearchResponse($content)];
+        $httpClient = $this->createMockHttpClient($requests, $responses);
+        $client = $this->createAuthenticatedClient();
+        static::getContainer()->set(
+            AggregatedPersonSearchService::class,
+            $this->createAggregatedPersonSearchService($httpClient),
+        );
+
+        $client->request('GET', '/api/v1/persons', ['customerNumber' => $number]);
+
+        self::assertResponseIsSuccessful();
+        parse_str(parse_url($requests[1]['url'], PHP_URL_QUERY), $query);
+        self::assertSame($number, $query['personid'] ?? null);
+        self::assertSame('14', $query['divisionid'] ?? null);
+
+        $payload = json_decode($client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(count($expectedIds), $payload['total']);
+        self::assertSame($expectedIds, array_column($payload['items'], 'personId'));
+    }
+
+    public static function customerNumberSearchCases(): array
+    {
+        return [
+            'customer number differs from internal ID' => ['001234', [['personId' => '907', 'divisionId' => '14']], ['907']],
+            'unknown customer number' => ['009999', [], []],
+        ];
+    }
+
+    /** @dataProvider abelSearchCases */
+    public function testAbelSearchFields(array $filters, array $expectedIds, int $status = 200): void
+    {
+        $this->useSubscriptionApiClientSecrets([
+            'test' => ['username' => 'reader', 'password' => 'fixture', 'client_search' => 'yes', 'divisionid' => '14'],
+        ]);
+        $people = [
+            ['personId' => '1', 'firstName' => 'Anna', 'initials' => 'A.M.', 'name' => 'Van Dijk', 'postCode' => '1234AB', 'houseNo' => '12A', 'phone' => ['+31 6 00000000']],
+            ['personId' => '2', 'firstName' => 'Bert', 'initials' => 'B.', 'name' => 'Van Dijk', 'postCode' => '1234AB', 'houseNo' => '12B'],
+            ['personId' => '3', 'firstName' => 'Cora', 'name' => 'Voorbeeld', 'postCode' => '1234AB', 'houseNo' => '120'],
+        ];
+        if (isset($filters['name'])) {
+            $people[] = ['personId' => '4', 'firstName' => '', 'initials' => 'C.T.', 'name' => 'Dijk'];
+            $people[] = ['personId' => '5', 'firstName' => '', 'initials' => 'C.T.', 'name' => 'Dijk'];
+        }
+        $phoneQueries = [];
+        $http = new MockHttpClient(function (string $method, string $url) use ($people, &$phoneQueries, $status, $filters) {
+            self::assertSame(200, $status, 'Unsupported filters must fail before contacting Abel.');
+            if ('POST' === $method) {
+                return $this->createTokenResponse('test-token');
+            }
+            if (preg_match('~/public/persons/([45])$~', $url, $parts)) {
+                return new MockResponse(json_encode([
+                    'rId' => $parts[1], 'surName' => '4' === $parts[1] ? 'van' : 'ten',
+                ], JSON_THROW_ON_ERROR));
+            }
+            parse_str(parse_url($url, PHP_URL_QUERY), $query);
+            self::assertSame('14', $query['divisionid']);
+            if (isset($query['phone'])) {
+                $phoneQueries[] = $query['phone'];
+                return $this->createSearchResponse(in_array($query['phone'], ['+31600000000', '0031600000000'], true) ? [$people[0]] : []);
+            }
+            $matches = array_filter($people, static function (array $person) use ($query): bool {
+                return (!isset($query['name']) || 0 === strcasecmp($person['name'], $query['name']))
+                    && (!isset($query['firstname']) || $person['firstName'] === $query['firstname'])
+                    && (!isset($query['initials']) || ($person['initials'] ?? '') === $query['initials'])
+                    && (!isset($query['houseno']) || str_starts_with($person['houseNo'], $query['houseno']));
+            });
+            return $this->createSearchResponse(array_values($matches));
+        });
+        $client = $this->createAuthenticatedClient();
+        static::getContainer()->set(AggregatedPersonSearchService::class, $this->createAggregatedPersonSearchService($http));
+        $client->request('GET', '/api/v1/persons', $filters);
+        self::assertResponseStatusCodeSame($status);
+        $payload = json_decode($client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        if (400 === $status) {
+            self::assertSame('unsupported_customer_search_filter', $payload['error']['code']);
+            return;
+        }
+
+        foreach ($payload['items'] as $item) {
+            if ('4' === $item['personId']) {
+                self::assertSame('C.T.', $item['initials']);
+                self::assertSame('van', $item['middleName']);
+            }
+        }
+        if (isset($filters['phone'])) {
+            self::assertCount(3, array_unique($phoneQueries));
+        }
+        self::assertEqualsCanonicalizing($expectedIds, array_column($payload['items'], 'personId'));
+    }
+
+    public static function abelSearchCases(): array
+    {
+        return [
+            'surname' => [['name' => 'Van Dijk'], ['1', '2', '4']],
+            'surname and given name' => [['name' => 'Van Dijk, Anna'], ['1']],
+            'natural name order' => [['name' => 'Anna van Dijk'], ['1']],
+            'formatted initials' => [['name' => 'C.T. van Dijk'], ['4']],
+            'spaced initials' => [['name' => 'C. T. van Dijk'], ['4']],
+            'compact initials in surname-first order' => [['name' => 'van Dijk, CT'], ['4']],
+            'different insertion' => [['name' => 'C.T. de Dijk'], []],
+            'unknown initials' => [['name' => 'X.Y. van Dijk'], []],
+            'unknown name' => [['name' => 'Van Dijk, Alice'], []],
+            'base number includes additions and excludes 120' => [['postalCode' => '1234AB', 'houseNumber' => '12'], ['1', '2']],
+            'specific addition' => [['houseNumber' => '12A'], ['1']],
+            'unknown addition' => [['houseNumber' => '12Z'], []],
+            'national phone' => [['phone' => '0600000000'], ['1']],
+            'international phone' => [['phone' => '+31 6 00000000'], ['1']],
+            'international dial prefix' => [['phone' => '0031 6 00000000'], ['1']],
+            'unknown phone' => [['phone' => '0600000001'], []],
+            'unsupported IBAN' => [['iban' => 'NL00TEST'], [], 400],
+            'unsupported birth date' => [['birthDate' => '2000-01-01', 'name' => 'Van Dijk'], [], 400],
+        ];
     }
 
     public function testReadCustomersReturnsServiceUnavailableWhenSubscriptionSearchFails(): void
@@ -549,6 +678,7 @@ final class CustomerControllerTest extends WebTestCase
             $configProvider,
             $multiCredentialSearchService,
             new PersonSearchResultNormalizer(),
+            $personSearchClient,
         );
     }
 

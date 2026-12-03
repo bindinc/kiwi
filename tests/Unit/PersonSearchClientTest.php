@@ -188,6 +188,36 @@ final class PersonSearchClientTest extends TestCase
         );
     }
 
+    public function testPreferencesReadAllPagesForTheSelectedCustomerAndCredential(): void
+    {
+        $path = $this->writeClientSecretsFileWithNamedCredentials([
+            'first' => ['username' => 'first-user', 'password' => '<fixture>'],
+            'selected' => ['username' => 'selected-user', 'password' => '<fixture>'],
+        ]);
+        $attribute = ['rId' => '5007', 'additionalItems' => [['values' => ['Optin' => 'N']]]];
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use ($attribute) {
+            self::assertStringStartsWith('https://example.invalid/', $url);
+            if (str_ends_with($url, '/token')) {
+                self::assertSame('selected-user', $this->parseRequestBody($options['body'])['username']);
+                return new MockResponse(json_encode(['access_token' => 'fixture', 'expires_in' => 3600]));
+            }
+            self::assertSame('GET', $method);
+            self::assertSame('/subscription/public/persons/verified-id/additionaldata', parse_url($url, PHP_URL_PATH));
+            parse_str(parse_url($url, PHP_URL_QUERY), $params);
+            // AbelT rejects larger pages for this endpoint with HTTP 400.
+            if (($params['pagesize'] ?? null) !== '10') {
+                return new MockResponse('{}', ['http_code' => 400]);
+            }
+            $page = (int) $params['page'];
+            return new MockResponse(json_encode(['pageNumber' => $page, 'totalPages' => 2,
+                'content' => $page === 0 ? [['rId' => 'other', 'additionalItems' => []]] : [$attribute]]));
+        });
+
+        $preferences = $this->createClient($http, dirname($path))->getMarketingPreferences('verified-id', 'selected');
+        self::assertSame(['phone' => null, 'email' => null, 'post' => false], $preferences);
+        self::assertSame(3, $http->getRequestsCount());
+    }
+
     public function testGetOrdersUsesCustomerPersonIdQueryAndBearerToken(): void
     {
         $clientSecretsPath = $this->writeClientSecretsFile([
@@ -269,6 +299,33 @@ final class PersonSearchClientTest extends TestCase
         self::assertSame('Damaged', $history['items'][0]['label']);
         self::assertTrue($history['hasMore']);
         self::assertStringEndsWith('/orders/11/complaints?page=1&pagesize=20', $list->getRequestUrl());
+    }
+
+    public function testComplaintHistoryDisplaysCodesWithTheirSourceOrCatalogDescriptions(): void
+    {
+        $path = $this->writeClientSecretsFileWithNamedCredentials(['demo' => ['username' => 'demo', 'password' => 'test']]);
+        $entries = [
+            ['complaintType' => ['name' => 'NB']],
+            ['complaintType' => ['name' => 'MA', 'description' => 'MA']],
+            ['reason' => ['description' => 'MG']],
+            ['complaintType' => ['name' => 'BG'], 'reason' => ['description' => 'Beschadigde gids']],
+            ['complaintType' => ['name' => 'NB', 'description' => 'Bronomschrijving'], 'reason' => ['description' => 'Bezorging']],
+            ['complaintType' => ['name' => 'ZZ']],
+            ['reason' => ['name' => 'XY', 'description' => 'Historische reden']],
+            [],
+        ];
+        $http = new MockHttpClient([
+            new MockResponse('{"access_token":"fixture","expires_in":3600}'),
+            new MockResponse('{"rId":"11","customer":{"rId":"selected"}}'),
+            new MockResponse(json_encode(['content' => $entries], JSON_THROW_ON_ERROR)),
+        ]);
+
+        $history = $this->createClient($http, dirname($path))->getOrderHistory('selected', 'demo', '11', 'complaints', 0);
+
+        self::assertSame([
+            'NB · Niet ontvangen', 'MA · Misdruk adres', 'MG · Misdruk gids', 'BG · Beschadigde gids',
+            'NB · Bronomschrijving · Bezorging', 'ZZ', 'XY · Historische reden', null,
+        ], array_column($history['items'], 'label'));
     }
 
     public function testUnauthorizedSearchRetriesWithFreshToken(): void

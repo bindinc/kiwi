@@ -31,7 +31,7 @@ class AppEntrypointTests(unittest.TestCase):
         path.write_text('#!/bin/sh\n' + script)
         path.chmod(0o755)
 
-    def run_startup(self, app_env, migration_exit_code):
+    def run_startup(self, app_env, migration_exit_code, preview='0'):
         events = self.root / 'events'
         events.write_text('')
         result = subprocess.run(
@@ -40,6 +40,7 @@ class AppEntrypointTests(unittest.TestCase):
             env={
                 'PATH': f'{self.root / "bin"}:/usr/bin:/bin',
                 'APP_ENV': app_env,
+                'KIWI_HUP_PREVIEW': preview,
                 'TEAMS_PRESENCE_SYNC_ENABLED': 'false',
                 'SESSION_BOOTSTRAP_ON_START': '0',
                 'WEBABO_OFFER_SYNC_ON_START': '0',
@@ -69,3 +70,12 @@ class AppEntrypointTests(unittest.TestCase):
                 self.assertEqual(events, [
                     'php bin/console app:outbox-sessions:migrate --no-interaction',
                 ])
+
+    def test_preview_prepares_the_customer_mutation_ledger_before_serving(self):
+        result, events = self.run_startup('prod', 0, preview='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(events, [
+            'php bin/console app:outbox-sessions:migrate --no-interaction',
+            'php bin/console app:customer-mutations:bootstrap --no-interaction',
+            'server',
+        ])

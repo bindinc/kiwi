@@ -200,3 +200,21 @@ test('bounds long sources and resumes from the first unread page', async () => {
     assert.equal(pages.at(-1), historyRequestBudget);
     assert.equal(source.done, true);
 });
+
+test('termination events retain the reason code and prefer the order’s description', () => {
+    const cases = [
+        ['F', ' NULL ', 'F – Foutieve invoer / valse opgave'],
+        ['H', 'H', 'H – Herroeping'],
+        ['PV', undefined, 'PV – Prijsverhoging'],
+        ['F', 'Omschrijving uit Abel', 'F – Omschrijving uit Abel'],
+        ['NEW', 'Nieuwe reden', 'NEW – Nieuwe reden'],
+        ['NEW', null, 'NEW'],
+        [null, 'Alleen omschrijving', 'Alleen omschrijving'],
+        ['NULL', null, '']
+    ];
+    for (const [terminationReason, terminationReasonDescription, expected] of cases) {
+        const order = { terminationDate: today, terminationReason, terminationReasonDescription };
+        const { events } = subscriptionHistory([order], null, [], today, label);
+        assert.equal(events[0].entry.label, expected);
+    }
+});

@@ -4,41 +4,11 @@ declare(strict_types=1);
 
 namespace App\SubscriptionApi;
 
+use App\CustomerSearch\CustomerNameQuery;
 use App\Webabo\HupApiCredential;
 
 final class PersonSearchResultNormalizer
 {
-    /**
-     * Keep this list aligned with the frontend surname splitting rules so badges,
-     * duplicate checks, and display names keep treating Dutch insertions the same way.
-     *
-     * @var list<string>
-     */
-    private const NAME_INSERTION_PREFIXES = [
-        'van der',
-        'van den',
-        'van de',
-        'von der',
-        'ten',
-        'ter',
-        'op de',
-        'op den',
-        'op',
-        'aan de',
-        'aan den',
-        'aan',
-        'bij',
-        'uit de',
-        'uit den',
-        'uit',
-        'de',
-        'den',
-        'der',
-        'van',
-        'von',
-        'te',
-    ];
-
     /**
      * @return list<array<string, mixed>>
      */
@@ -69,7 +39,7 @@ final class PersonSearchResultNormalizer
     {
         $personId = $this->normalizeNullableString($rawPerson['personId'] ?? null);
         $normalizedId = $this->normalizeId($personId);
-        [$middleName, $lastName] = $this->splitLastName($this->normalizeNullableString($rawPerson['name'] ?? null));
+        [$middleName, $lastName] = CustomerNameQuery::splitSurname($this->normalizeNullableString($rawPerson['name'] ?? null));
         $houseNumber = $this->normalizeNullableString($rawPerson['houseNo'] ?? null);
         $divisionId = $this->normalizeNullableString($rawPerson['divisionId'] ?? null);
         $mandant = $credential->mandant ?? $divisionId ?? '';
@@ -78,6 +48,7 @@ final class PersonSearchResultNormalizer
             'id' => $normalizedId,
             'personId' => $personId,
             'firstName' => $this->normalizeNullableString($rawPerson['firstName'] ?? null) ?? '',
+            'initials' => $this->normalizeNullableString($rawPerson['initials'] ?? null) ?? '',
             'middleName' => $middleName,
             'lastName' => $lastName,
             'postalCode' => $this->normalizeNullableString($rawPerson['postCode'] ?? null) ?? '',
@@ -165,34 +136,6 @@ final class PersonSearchResultNormalizer
                 'history' => [],
             ],
         ];
-    }
-
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function splitLastName(?string $rawLastName): array
-    {
-        $lastName = $rawLastName ?? '';
-        if ('' === $lastName) {
-            return ['', ''];
-        }
-
-        $normalizedLastName = strtolower($lastName);
-        foreach (self::NAME_INSERTION_PREFIXES as $prefix) {
-            $needle = sprintf('%s ', $prefix);
-            if (!str_starts_with($normalizedLastName, $needle)) {
-                continue;
-            }
-
-            $surname = trim(substr($lastName, strlen($needle)));
-            if ('' === $surname) {
-                return ['', $lastName];
-            }
-
-            return [substr($lastName, 0, strlen($prefix)), $surname];
-        }
-
-        return ['', $lastName];
     }
 
     private function buildAddress(?string $street, ?string $houseNumber): string

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\SubscriptionApi;
 
+use App\CustomerSearch\CustomerNameQuery;
+use App\CustomerSearch\SearchFields;
 use App\Webabo\HupApiConfigProvider;
 
 final class AggregatedPersonSearchService
@@ -12,6 +14,7 @@ final class AggregatedPersonSearchService
         private readonly HupApiConfigProvider $configProvider,
         private readonly MultiCredentialPersonSearchService $multiCredentialPersonSearchService,
         private readonly PersonSearchResultNormalizer $personSearchResultNormalizer,
+        private readonly PersonSearchClient $personSearchClient,
     ) {
     }
 
@@ -55,11 +58,14 @@ final class AggregatedPersonSearchService
         $upstreamQuery = $this->buildUpstreamQuery($filters, $safePage, $safePageSize);
         $normalizedFilters = $this->normalizeFilters($filters);
 
+        $name = CustomerNameQuery::parse($filters['name'] ?? '');
+        [$prefix] = CustomerNameQuery::splitSurname($name->surname);
         $normalizedItems = [];
         foreach ($this->multiCredentialPersonSearchService->search(
             $upstreamQuery,
             $allowedDivisionIds,
             $allowedMandants,
+            $name->abelQueries(),
         ) as $searchResult) {
             $content = $searchResult->payload['content'] ?? null;
             if (!\is_array($content)) {
@@ -75,7 +81,11 @@ final class AggregatedPersonSearchService
                     continue;
                 }
 
-                $normalizedItems[] = $this->personSearchResultNormalizer->normalizePerson($rawPerson, $searchResult->credential);
+                $person = $this->personSearchResultNormalizer->normalizePerson($rawPerson, $searchResult->credential);
+                $matchedPerson = $this->matchPersonName($person, $name, $prefix);
+                if (null !== $matchedPerson) {
+                    $normalizedItems[] = $matchedPerson;
+                }
             }
         }
 
@@ -91,6 +101,35 @@ final class AggregatedPersonSearchService
         ];
     }
 
+    private function matchPersonName(array $person, CustomerNameQuery $name, string $prefix): ?array
+    {
+        $surname = trim($person['middleName'].' '.$person['lastName']);
+        if ($name->matches($person['firstName'], $surname, $person['initials'])) {
+            return $person;
+        }
+
+        // PPA can omit the insertion from a search row and store it separately as surName.
+        if ('' === $prefix || '' !== $person['middleName'] || null === $person['personId']
+            || !$name->matches($person['firstName'], $prefix.' '.$surname, $person['initials'])) {
+            return null;
+        }
+        try {
+            $detail = $this->personSearchClient->getPerson($person['personId'], $person['credentialKey']);
+        } catch (SubscriptionApiResponseException $error) {
+            if (404 === $error->getStatusCode()) {
+                return null;
+            }
+            throw $error;
+        }
+        $insertion = trim($detail['surName'] ?? '');
+        if ((string) ($detail['rId'] ?? '') !== $person['personId'] || 0 !== strcasecmp($insertion, $prefix)) {
+            return null;
+        }
+        $person['middleName'] = $insertion;
+
+        return $person;
+    }
+
     /**
      * @param array<string, string> $filters
      * @return array<string, scalar|null>
@@ -104,7 +143,9 @@ final class AggregatedPersonSearchService
             'pagesize' => $requestedWindowSize,
             'postcode' => $this->normalizeNullableString($filters['postalCode'] ?? null),
             'houseno' => $this->normalizeNullableString($filters['houseNumber'] ?? null),
-            'name' => $this->normalizeNullableString($filters['name'] ?? null),
+            'name' => null,
+            // PPA searches the customer number via personid. Its results only identify the person by internal ID.
+            'personid' => $this->normalizeNullableString($filters['customerNumber'] ?? null),
             'phone' => $this->normalizeNullableString($filters['phone'] ?? null),
             'email' => $this->normalizeNullableString($filters['email'] ?? null),
         ];
@@ -112,73 +153,34 @@ final class AggregatedPersonSearchService
 
     /**
      * @param array<string, string> $filters
-     * @return array{postalCode:string, houseNumber:string, name:string, customerNumber:string, email:string, iban:string, birthDate:string, phone:string}
+     * @return array{postalCode:string, houseNumber:string, email:string, phone:string}
      */
     private function normalizeFilters(array $filters): array
     {
         return [
             'postalCode' => $this->normalizePostalCode($filters['postalCode'] ?? null),
             'houseNumber' => $this->normalizeCaseInsensitiveString($filters['houseNumber'] ?? null),
-            'name' => $this->normalizeCaseInsensitiveString($filters['name'] ?? null),
-            'customerNumber' => $this->normalizeCaseInsensitiveString($filters['customerNumber'] ?? null),
             'email' => $this->normalizeCaseInsensitiveString($filters['email'] ?? null),
-            'iban' => $this->normalizeIban($filters['iban'] ?? null),
-            'birthDate' => $this->normalizeCaseInsensitiveString($filters['birthDate'] ?? null),
             'phone' => $this->normalizePhone($filters['phone'] ?? null),
         ];
     }
 
     /**
      * @param array<string, mixed> $rawPerson
-     * @param array{postalCode:string, houseNumber:string, name:string, customerNumber:string, email:string, iban:string, birthDate:string, phone:string} $filters
+     * @param array{postalCode:string, houseNumber:string, email:string, phone:string} $filters
      */
     private function matchesRawPersonAgainstFilters(array $rawPerson, array $filters): bool
     {
         $matchesPostalCode = '' === $filters['postalCode']
             || $this->normalizePostalCode($rawPerson['postCode'] ?? null) === $filters['postalCode'];
-        $matchesHouseNumber = '' === $filters['houseNumber']
-            || $this->normalizeCaseInsensitiveString($rawPerson['houseNo'] ?? null) === $filters['houseNumber'];
-        $matchesName = $this->matchesNameFilter($rawPerson, $filters['name']);
-        $matchesCustomerNumber = $this->matchesCustomerNumberFilter($rawPerson, $filters['customerNumber']);
+        $matchesHouseNumber = SearchFields::matchesHouseNumber((string) ($rawPerson['houseNo'] ?? ''), $filters['houseNumber']);
         $matchesEmail = $this->matchesEmailFilter($rawPerson, $filters['email']);
-        $matchesIban = $this->matchesIbanFilter($rawPerson, $filters['iban']);
-        $matchesBirthDate = $this->matchesBirthDateFilter($rawPerson, $filters['birthDate']);
         $matchesPhone = $this->matchesPhoneFilter($rawPerson['phone'] ?? null, $filters['phone']);
 
         return $matchesPostalCode
             && $matchesHouseNumber
-            && $matchesName
-            && $matchesCustomerNumber
             && $matchesEmail
-            && $matchesIban
-            && $matchesBirthDate
             && $matchesPhone;
-    }
-
-    /**
-     * @param array<string, mixed> $rawPerson
-     */
-    private function matchesNameFilter(array $rawPerson, string $nameFilter): bool
-    {
-        if ('' === $nameFilter) {
-            return true;
-        }
-
-        $firstName = $this->normalizeCaseInsensitiveString($rawPerson['firstName'] ?? null);
-        $lastName = $this->normalizeCaseInsensitiveString($rawPerson['name'] ?? null);
-        $nameCandidates = array_filter([
-            $firstName,
-            $lastName,
-            trim(sprintf('%s %s', $firstName, $lastName)),
-        ], static fn (string $value): bool => '' !== $value);
-
-        foreach ($nameCandidates as $candidate) {
-            if (str_contains($candidate, $nameFilter)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function matchesPhoneFilter(mixed $rawPhoneNumbers, string $phoneFilter): bool
@@ -189,30 +191,6 @@ final class AggregatedPersonSearchService
 
         foreach ($this->normalizeStringList($rawPhoneNumbers, [$this, 'normalizePhone']) as $phoneNumber) {
             if (str_contains($phoneNumber, $phoneFilter)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param array<string, mixed> $rawPerson
-     */
-    private function matchesCustomerNumberFilter(array $rawPerson, string $customerNumberFilter): bool
-    {
-        if ('' === $customerNumberFilter) {
-            return true;
-        }
-
-        $candidates = [
-            $this->normalizeCaseInsensitiveString($rawPerson['personId'] ?? null),
-            $this->normalizeCaseInsensitiveString($rawPerson['personNumber'] ?? null),
-            $this->normalizeCaseInsensitiveString($rawPerson['rId'] ?? null),
-        ];
-
-        foreach ($candidates as $candidate) {
-            if ('' !== $candidate && str_contains($candidate, $customerNumberFilter)) {
                 return true;
             }
         }
@@ -236,38 +214,6 @@ final class AggregatedPersonSearchService
         }
 
         return false;
-    }
-
-    /**
-     * @param array<string, mixed> $rawPerson
-     */
-    private function matchesIbanFilter(array $rawPerson, string $ibanFilter): bool
-    {
-        if ('' === $ibanFilter) {
-            return true;
-        }
-
-        foreach ($this->extractRawIbans($rawPerson) as $iban) {
-            if (str_contains($iban, $ibanFilter)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param array<string, mixed> $rawPerson
-     */
-    private function matchesBirthDateFilter(array $rawPerson, string $birthDateFilter): bool
-    {
-        if ('' === $birthDateFilter) {
-            return true;
-        }
-
-        $birthDate = $this->normalizeCaseInsensitiveString($rawPerson['birthDay'] ?? null);
-
-        return $birthDate === $birthDateFilter;
     }
 
     /**
@@ -359,16 +305,7 @@ final class AggregatedPersonSearchService
             return '';
         }
 
-        return preg_replace('/\D+/', '', $value) ?? '';
-    }
-
-    private function normalizeIban(mixed $value): string
-    {
-        if (!\is_string($value)) {
-            return '';
-        }
-
-        return strtoupper(preg_replace('/\s+/', '', trim($value)) ?? '');
+        return SearchFields::phoneDigits($value);
     }
 
     /**
@@ -406,32 +343,6 @@ final class AggregatedPersonSearchService
         );
 
         return array_values(array_unique($emailAddresses));
-    }
-
-    /**
-     * @param array<string, mixed> $rawPerson
-     * @return list<string>
-     */
-    private function extractRawIbans(array $rawPerson): array
-    {
-        $payments = $rawPerson['payments'] ?? null;
-        if (!\is_array($payments) || !\is_array($payments['ibanItems'] ?? null)) {
-            return [];
-        }
-
-        $ibans = [];
-        foreach ($payments['ibanItems'] as $ibanItem) {
-            if (!\is_array($ibanItem)) {
-                continue;
-            }
-
-            $iban = $this->normalizeIban($ibanItem['iban'] ?? null);
-            if ('' !== $iban) {
-                $ibans[] = $iban;
-            }
-        }
-
-        return array_values(array_unique($ibans));
     }
 
     private function normalizeNullableString(mixed $value): ?string

@@ -9,8 +9,12 @@ use App\Address\AddressQuery;
 use App\Address\LookupBudget;
 use App\Command\SyncWebaboOffersCommand;
 use App\Entity\WebaboOffer;
+use App\Http\ApiProblemException;
 use App\Repository\WebaboOfferRepository;
+use App\SubscriptionApi\CustomerMutationLedger;
+use App\SubscriptionApi\CustomerWriteAuthentication;
 use App\SubscriptionApi\PersonSearchClient;
+use App\Webabo\AbelRoutingSettings;
 use App\Webabo\WebaboOfferCacheSchemaManager;
 use App\Webabo\WebaboOfferClient;
 use App\Webabo\WebaboSalesCodeCombinationClient;
@@ -96,6 +100,48 @@ final class PreviewAbelRoutingTest extends WebTestCase
         $container->get(WebaboOfferClient::class)->fetchOffers();
     }
 
+    public function testCustomerWriteAuthenticationFollowsPersonalRoutingAndSelectedBrand(): void
+    {
+        $config = json_decode(file_get_contents($this->configPath), true, flags: JSON_THROW_ON_ERROR);
+        $config['hup_preview_offers']['credentials'] = [
+            'brand-a' => ['username' => 'fixture-brand-a', 'password' => 'fixture-password'],
+            'brand-b' => ['username' => 'fixture-brand-b', 'password' => 'fixture-password'],
+        ];
+        file_put_contents($this->configPath, json_encode($config, JSON_THROW_ON_ERROR));
+        putenv('KIWI_HUP_PREVIEW=1');
+        $container = self::getContainer();
+        $http = new MockHttpClient(static function (string $method, string $url, array $options): MockResponse {
+            self::assertSame('POST', $method);
+            self::assertSame('https://test-auth.example.test/token', $url);
+            parse_str($options['body'], $grant);
+            self::assertContains($grant['username'], ['fixture-brand-a', 'fixture-brand-b']);
+
+            return new MockResponse(json_encode(['access_token' => $grant['username']], JSON_THROW_ON_ERROR));
+        });
+        $container->set('address.http_client', $http);
+        $routing = $container->get(AbelRoutingSettings::class);
+        $authentication = $container->get(CustomerWriteAuthentication::class);
+        $db = $container->get(EntityManagerInterface::class)->getConnection();
+
+        $db->beginTransaction();
+        try {
+            $routing->save(['personal' => 'AbelT', 'global' => 'AbelO'], static function (): void {});
+            self::assertSame('fixture-brand-a', $authentication->accessToken('brand-a'));
+            self::assertSame('fixture-brand-b', $authentication->accessToken('brand-b'));
+
+            $routing->save(['personal' => 'AbelO', 'global' => 'AbelT'], static function (): void {});
+            try {
+                $authentication->accessToken('default');
+                self::fail('AbelO must refuse shared account authentication.');
+            } catch (ApiProblemException $exception) {
+                self::assertSame('abelo_broker_unavailable', $exception->getErrorCode());
+            }
+            self::assertSame(2, $http->getRequestsCount());
+        } finally {
+            $db->rollBack();
+        }
+    }
+
     public function testPreviewSyncKeepsActiveRowsAndReplacesOnlyPreviewRows(): void
     {
         putenv('KIWI_HUP_PREVIEW=0');
@@ -135,6 +181,107 @@ final class PreviewAbelRoutingTest extends WebTestCase
         ));
         $connection->delete('webabo_offers_preview_cache', ['sales_code' => 'PREVIEW-ISOLATION-FIXTURE']);
         $connection->delete('webabo_offers_cache', ['sales_code' => 'PREVIEW-ISOLATION-FIXTURE']);
+    }
+
+    public function testPreviewSavesThroughAbelTAndRefusesAnOlderEditorSnapshot(): void
+    {
+        $config = json_decode(file_get_contents($this->configPath), true, flags: JSON_THROW_ON_ERROR);
+        $config['hup_preview_offers']['ppa_base_url'] = 'https://ppa-test.example.test/subscription';
+        $config['hup_preview_offers']['credentials']['brand-a'] = [
+            'client' => 'FIXTURE', 'divisionid' => 'fixture-division',
+            'username' => 'fixture-brand-a', 'password' => 'fixture-password',
+        ];
+        file_put_contents($this->configPath, json_encode($config, JSON_THROW_ON_ERROR));
+        putenv('KIWI_HUP_PREVIEW=1');
+
+        $client = $this->createAuthenticatedClient();
+        $client->disableReboot();
+        $container = self::getContainer();
+        $person = ['rId' => 'fixture-123', 'division' => ['rId' => 'fixture-division'], 'firstName' => 'Alex'];
+        $writes = [];
+        $personUrl = 'https://ppa-test.example.test/subscription/public/persons/fixture-123';
+        $fixtureToken = 'demo';
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$person, &$writes, $personUrl, $fixtureToken): MockResponse {
+            if ('https://test-auth.example.test/token' === $url) {
+                self::assertSame('POST', $method);
+                parse_str($options['body'], $grant);
+                self::assertSame('fixture-brand-a', $grant['username']);
+
+                return new MockResponse(json_encode(['access_token' => $fixtureToken, 'expires_in' => 3600], JSON_THROW_ON_ERROR));
+            }
+
+            self::assertContains('Authorization: Bearer '.$fixtureToken, $options['normalized_headers']['authorization']);
+            self::assertSame(0, $options['max_redirects']);
+            if ('GET' === $method && str_starts_with($url, $personUrl.'/additionaldata?')) {
+                return new MockResponse('{"content":[],"totalPages":0,"pageNumber":0}');
+            }
+            if ('GET' === $method) {
+                self::assertSame($personUrl, $url);
+
+                return new MockResponse(json_encode($person, JSON_THROW_ON_ERROR));
+            }
+
+            $changes = json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR);
+            $writes[] = $method;
+            if ('PATCH' === $method) {
+                self::assertSame($personUrl, $url);
+                self::assertContains('Content-Type: application/merge-patch+json', $options['normalized_headers']['content-type']);
+                self::assertSame(['firstName' => 'Sam'], $changes);
+                $person['firstName'] = 'Sam';
+            } else {
+                self::assertSame('POST', $method);
+                self::assertSame($personUrl.'/payments/ibanitems', $url);
+                self::assertSame(['iban' => 'BE68539007547034'], $changes);
+                $person['payments']['ibanItems'][] = ['rId' => 'fixture-bank'] + $changes;
+            }
+
+            return new MockResponse('', ['http_code' => 'PATCH' === $method ? 204 : 201]);
+        });
+        $container->set('address.http_client', $http);
+        $db = $container->get(EntityManagerInterface::class)->getConnection();
+        $db->executeStatement(CustomerMutationLedger::SCHEMA);
+        $routing = $container->get(AbelRoutingSettings::class);
+        $original = $routing->read();
+        $routing->save(['personal' => 'AbelT', 'global' => 'AbelT'], static function (): void {});
+        $path = '/api/v1/persons/fixture-123';
+        $requestKeys = [
+            'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
+            'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',
+            'cccccccc-cccc-4ccc-cccc-cccccccccccc',
+        ];
+
+        try {
+            $client->request('GET', $path.'/editing?credentialKey=brand-a');
+            self::assertResponseIsSuccessful();
+            $model = json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertTrue($model['capabilities']['operations']['person.update']['enabled']);
+            self::assertFalse($model['capabilities']['operations']['bank.delete']['enabled']);
+            $payload = ['credentialKey' => 'brand-a', 'expectedVersion' => $model['version'], 'changes' => ['firstName' => 'Sam']];
+
+            $client->jsonRequest('PATCH', $path.'/profile', $payload, ['HTTP_IDEMPOTENCY_KEY' => $requestKeys[0]]);
+            self::assertResponseIsSuccessful();
+            $updated = json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('Sam', $updated['sections']['person'][0]['fields']['firstName']);
+            self::assertNotSame($model['version'], $updated['version']);
+
+            $client->jsonRequest('PATCH', $path.'/profile', $payload, ['HTTP_IDEMPOTENCY_KEY' => $requestKeys[1]]);
+            self::assertResponseStatusCodeSame(409);
+            self::assertSame('source_version_conflict', json_decode($client->getResponse()->getContent(), true)['error']['code']);
+
+            $client->jsonRequest('POST', $path.'/bank-accounts', [
+                'credentialKey' => 'brand-a', 'expectedVersion' => $updated['version'], 'changes' => ['iban' => 'BE68539007547034'],
+            ], ['HTTP_IDEMPOTENCY_KEY' => $requestKeys[2]]);
+            self::assertResponseIsSuccessful();
+            self::assertStringNotContainsString('BE68539007547034', $client->getResponse()->getContent());
+            self::assertSame(['PATCH', 'POST'], $writes);
+            self::assertSame(['success', 'denied', 'success'], $db->fetchFirstColumn(
+                'SELECT outcome FROM customer_mutations WHERE person_id = ? ORDER BY request_key',
+                ['fixture-123'],
+            ));
+        } finally {
+            $db->delete('customer_mutations', ['person_id' => 'fixture-123']);
+            $routing->save($original, static function (): void {});
+        }
     }
 
     public function testAdministratorCanSwitchEachScopeWithExistingApiClients(): void

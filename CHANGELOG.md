@@ -8,28 +8,76 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Changed
+
+- Restore feedback in customer details and support marketing choices, dated address changes, grouped telephone numbers, and source-provided address and bank validity. [sc-208521]
+- Enable customer POST and PATCH operations on Kiwi Preview with AbelT personal routing, using the existing brand credentials and a shared stale-read check. [sc-208521]
+
+### Added
+
+- Show Abel complaint codes alongside their reasons in customer and subscription history. [sc-208522]
+- Show current Abel email, telephone and direct marketing preferences in customer details. [sc-208498]
+
+### Security
+
+- Require dedicated employee authorization for AbelO customer writes and retain brand-specific WebAbo authentication for AbelT in the guarded mutation client. [sc-208521]
+- Update the Debian FrankenPHP runtime to 1.14.0 with PHP 8.5.13 and patched Go dependencies. [sc-208444]
+
 ### Fixed
 
+- Center the welcome view and add a customer search illustration in the Kiwi theme. [sc-208532]
+- Use Abel's supported page size when loading marketing preferences in customer details. [sc-208498]
+- Find customers by first name or initials followed by their surname and show registered initials in search results. [sc-208438]
+- Align customer and signup searches with Abel for names, house-number additions and Dutch phone numbers. Remove unsupported IBAN and birth date filters. [sc-208438]
+- Find Abel customers by customer number alone, including when their internal person ID differs. [sc-208429]
+
+## [v1.0.48] - 2026-12-02
+
+### Added
+
+- Show an explicit Unknown choice for email, phone and direct marketing preferences in subscription signup and customer editing, and restore saved preferences before loading the offer when reopening an outbox subscription. [sc-208365]
+
+### Fixed
+
+- Place Details below the billing summary in the current subscription period, aligned with the period heading. [sc-208112]
+- Show Abel termination reason descriptions and highlight memo text in the selected customer’s history timelines. [sc-208112]
 - Preserve customer search results and loaded subscription counts when switching customers, and restore the results with browser Back. [sc-208363]
 
-- Resolve the offer cache mapping at runtime so the production image keeps the Preview and active catalogs separate. [sc-208334]
+## [v1.0.47] - 2026-12-02
 
 ### Changed
 
 - Combine subscription revisions, validity periods, complaints, interruptions and their memos in dated timelines per subscription and across the customer’s publications, with bounded source requests and up to 50 events displayed per batch. [sc-208112]
 
+## [v1.0.46] - 2026-12-01
+
+### Fixed
+
+- Resolve the offer cache mapping at runtime so the production image keeps the Preview and active catalogs separate. [sc-208334]
+
+## [v1.0.45] - 2026-12-01
+
+### Changed
+
 - Organize settings by category and allow administrators to select Abel environments independently for catalog and personal API calls, with the personal REST environment displayed next to the version. [sc-208334]
+
+## [v1.0.44] - 2026-12-01
+
+### Changed
 
 - Present linked subscription periods under one publication with their Abel billing and commitment descriptions, and align membership artwork with guide covers. [sc-208112]
 
+## [v1.0.43] - 2026-11-30
+
+### Changed
+
 - Show customer contact details, publication covers, subscription terms and customer-specific history together in the selected customer overview. [sc-208112]
+
+## [v1.0.42] - 2026-11-26
 
 ### Fixed
 
 - Use AbelO PPA exact person search for the Preview address fallback and return address fields only. [sc-207820]
-
-### Fixed
-
 - Use AbelT WebAbo for Preview sales code combinations and subscription start dates until their PPA migration. [sc-207820]
 
 ## [v1.0.41] - 2026-11-24
@@ -572,7 +620,15 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 - Configure cert-manager values for CRDs, add Gateway API ACME issuers, and install the issuer chart during addons
 - Update deploy-app to wait for all kiwi deployments after applying kustomize overlays
 
-[Unreleased]: https://github.com/bindinc/kiwi/compare/v1.0.40...HEAD
+[Unreleased]: https://github.com/bindinc/kiwi/compare/v1.0.48...HEAD
+[v1.0.48]: https://github.com/bindinc/kiwi/compare/v1.0.47...v1.0.48
+[v1.0.47]: https://github.com/bindinc/kiwi/compare/v1.0.46...v1.0.47
+[v1.0.46]: https://github.com/bindinc/kiwi/compare/v1.0.45...v1.0.46
+[v1.0.45]: https://github.com/bindinc/kiwi/compare/v1.0.44...v1.0.45
+[v1.0.44]: https://github.com/bindinc/kiwi/compare/v1.0.43...v1.0.44
+[v1.0.43]: https://github.com/bindinc/kiwi/compare/v1.0.42...v1.0.43
+[v1.0.42]: https://github.com/bindinc/kiwi/compare/v1.0.41...v1.0.42
+[v1.0.41]: https://github.com/bindinc/kiwi/compare/v1.0.40...v1.0.41
 [v1.0.40]: https://github.com/bindinc/kiwi/compare/v1.0.39...v1.0.40
 [v1.0.39]: https://github.com/bindinc/kiwi/compare/v1.0.38...v1.0.39
 [v1.0.38]: https://github.com/bindinc/kiwi/compare/v1.0.37...v1.0.38

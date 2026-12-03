@@ -7,7 +7,7 @@ namespace App\SubscriptionApi;
 use App\Http\ApiProblemException;
 use App\Security\BusinessAccess;
 use App\Webabo\HupApiConfigProvider;
-use App\Webabo\WebaboAccessTokenProvider;
+use Doctrine\DBAL\Connection;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
@@ -18,11 +18,12 @@ final class CustomerWriteClient
         private readonly CustomerMutationPolicy $policy,
         private readonly CustomerMutationInput $input,
         private readonly HupApiConfigProvider $config,
-        private readonly WebaboAccessTokenProvider $tokens,
+        private readonly CustomerWriteAuthentication $authentication,
         private readonly HttpClientInterface $httpClient,
         private readonly BusinessAccess $access,
         private readonly PersonSearchClient $persons,
         private readonly CustomerEditingSnapshot $snapshot,
+        private readonly Connection $db,
     ) {}
 
     public function requestDefinition(string $operation, string $personId, ?string $resourceId, array $changes): array
@@ -43,6 +44,9 @@ final class CustomerWriteClient
             'path' => str_replace(['{personid}', '{rid}'], [rawurlencode($personId), rawurlencode($resourceId ?? '')], $path),
             'contentType' => $contentType,
             'payload' => $this->input->upstreamPayload($operation, $changes),
+            'query' => 'address.update' === $operation
+                ? array_change_key_case(array_intersect_key($changes, array_flip(['changeStartDate', 'changeEndDate'])))
+                : [],
         ];
     }
 
@@ -51,27 +55,53 @@ final class CustomerWriteClient
         // Both entry points must remain independently guarded, including worker calls.
         $this->policy->requireMutation($operation);
         $definition = $this->requestDefinition($operation, $personId, $resourceId, $changes);
-        $condition = $this->policy->verifiedVersionCondition($version);
-        if ([] === $condition) {
-            throw new ApiProblemException(428, 'version_required', 'An atomic source version condition is required');
-        }
         if (!preg_match('/^[A-Za-z0-9_-]{1,100}$/D', $credentialKey)) {
             throw new ApiProblemException(422, 'invalid_credential', 'An explicit configured credential is required');
         }
         $config = $this->config->getConfig();
         $credential = $config->getCredential($credentialKey);
-        $person = $this->persons->getPerson($personId, $credential->name);
-        $this->snapshot->verifyPerson($person, $personId, $credential);
-        $this->snapshot->verifySubresource($person, $operation, $resourceId);
         $baseUrl = rtrim((string) $config->ppaBaseUrl, '/');
         if (!str_starts_with($baseUrl, 'https://')) {
             throw new ApiProblemException(503, 'source_transport_unavailable', 'A secure source endpoint is required');
         }
-        $headers = $condition + ['Accept' => 'application/json', 'Authorization' => 'Bearer '.$this->tokens->getAccessToken($credential->name)];
-        $options = ['headers' => $headers, 'timeout' => 15.0, 'max_redirects' => 0];
+        $this->db->transactional(function () use ($baseUrl, $credential, $personId, $operation, $resourceId, $version, $definition, $changes): void {
+            // PPA exposes no conditional write here. Preview replicas serialize their
+            // own writes and compare the latest source state while holding the lock.
+            $scope = 'kiwi-customer-write:'.$baseUrl.':'.$credential->divisionId;
+            $locked = $this->db->fetchOne(
+                'SELECT CASE WHEN pg_try_advisory_xact_lock(hashtext(?), hashtext(?)) THEN 1 ELSE 0 END',
+                [$scope, $personId],
+            );
+            if (1 !== (int) $locked) {
+                throw new ApiProblemException(409, 'source_version_conflict', 'Another save is in progress; reload before saving again');
+            }
+            $person = $this->persons->getPerson($personId, $credential->name);
+            $this->snapshot->verifyPerson($person, $personId, $credential);
+            $this->snapshot->verifySubresource($person, $operation, $resourceId);
+            $versionData = $person;
+            if ('marketing.update' === $operation) {
+                $attributes = $this->persons->getAdditionalData($personId, $credential->name);
+                $versionData = ['person' => $person, 'additionalData' => $attributes];
+                $marketing = MarketingPreferences::writeDefinition($attributes, (string) $resourceId, $changes['preference']);
+                $definition = $marketing + [
+                    'path' => '/public/persons/'.rawurlencode($personId).'/additionaldata/'.$marketing['suffix'],
+                    'query' => [],
+                ];
+            }
+            if (!hash_equals($this->snapshot->version($versionData, $credential->name), $version)) {
+                throw new ApiProblemException(409, 'source_version_conflict', 'The source changed; reload before saving again');
+            }
+            $this->send($baseUrl, $credential->name, $definition);
+        });
+    }
+
+    private function send(string $baseUrl, string $credentialKey, array $definition): void
+    {
+        $headers = ['Accept' => 'application/json', 'Authorization' => 'Bearer '.$this->authentication->accessToken($credentialKey)];
+        $options = ['headers' => $headers, 'query' => $definition['query'], 'timeout' => 15.0, 'max_duration' => 15.0, 'max_redirects' => 0];
         if (null !== $definition['contentType']) {
             $options['headers']['Content-Type'] = $definition['contentType'];
-            $options['body'] = json_encode($definition['payload'], JSON_THROW_ON_ERROR);
+            $options['body'] = json_encode((object) $definition['payload'], JSON_THROW_ON_ERROR);
         }
         $this->access->requireWrite();
         try {

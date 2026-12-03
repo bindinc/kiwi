@@ -33,10 +33,11 @@ final class CustomerEditingSnapshot
                 $fields = [];
                 foreach (CustomerMutationInput::FIELDS[$section.'.update'] as $field) {
                     $value = 'address' === $section ? ($item['address'][$field] ?? $item[$field] ?? '') : ($item[$field] ?? '');
-                    if ('housenumber' === $field) $value = is_array($value) ? ($value['housenumber'] ?? '') : '';
+                    if ('housenumber' === $field && is_array($value)) $value = $value['housenumber'] ?? '';
                     $fields[$field] = is_string($value) ? $value : '';
                 }
-                $sections[$section][] = ['id' => $this->identity($item), 'fields' => $fields];
+                $record = ['id' => $this->identity($item), 'fields' => $fields];
+                $sections[$section][] = 'address' === $section ? $record + $this->validity($item) : $record;
             }
         }
         $sections['bank'] = [];
@@ -49,14 +50,33 @@ final class CustomerEditingSnapshot
                 'fields' => ['bic' => is_string($item['bic'] ?? null) ? $item['bic'] : ''],
                 'deletionAllowed' => false,
                 'deletionReason' => 'bank_links_unverified',
-            ];
+            ] + $this->validity($item);
         }
         return ['sections' => $sections, 'version' => null];
     }
 
+    public function version(array $person, string $credentialKey): string
+    {
+        return hash('sha256', json_encode([$credentialKey, $this->sortFields($person)], JSON_THROW_ON_ERROR));
+    }
+
+    private function sortFields(array $data): array
+    {
+        if (!array_is_list($data)) {
+            ksort($data);
+        }
+        foreach ($data as &$value) {
+            if (is_array($value)) {
+                $value = $this->sortFields($value);
+            }
+        }
+
+        return $data;
+    }
+
     public function verifySubresource(array $person, string $operation, ?string $resourceId): void
     {
-        if (in_array($operation, ['person.update', 'bank.create'], true)) return;
+        if (in_array($operation, ['person.update', 'marketing.update', 'bank.create', 'phone.create', 'mobile.create'], true)) return;
         $section = explode('.', $operation)[0];
         $items = $this->build($person)['sections'][$section] ?? [];
         $matches = array_filter($items, static fn (array $item): bool => null !== $item['id'] && $item['id'] === $resourceId);
@@ -73,5 +93,24 @@ final class CustomerEditingSnapshot
     {
         $id = $item['rId'] ?? $item['getrId'] ?? null;
         return is_string($id) && preg_match('/^[A-Za-z0-9_-]{1,100}$/D', $id) ? $id : null;
+    }
+
+    private function validity(array $item): array
+    {
+        $start = $item['startDate'] ?? $item['validFrom'] ?? $item['activeFrom'] ?? null;
+        $end = $item['endDate'] ?? $item['validUntil'] ?? $item['activeTo'] ?? null;
+
+        return array_filter([
+            'validFrom' => $this->isoDate($start),
+            'validUntil' => $this->isoDate($end),
+        ], static fn (?string $value): bool => null !== $value);
+    }
+
+    private function isoDate(mixed $value): ?string
+    {
+        if (!is_string($value) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $date)) {
+            return null;
+        }
+        return checkdate((int) $date[2], (int) $date[3], (int) $date[1]) ? $value : null;
     }
 }

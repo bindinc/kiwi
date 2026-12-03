@@ -259,17 +259,13 @@ async function openChangeEditor(item, change) {
         const subscription = payload.subscription;
         node('subStartDate').value = subscription.startDate;
         node('subIBAN').value = subscription.iban || '';
-        for (const [name, value] of Object.entries({ subPayment: subscription.paymentMethod,
-            subOptinEmail: payload.recipient.person.optinEmail, subOptinPhone: payload.recipient.person.optinPhone,
-            subOptinPost: payload.recipient.person.optinPost })) {
-            for (const input of document.getElementsByName(name)) input.checked = input.value === String(value);
+        for (const input of document.getElementsByName('subPayment')) {
+            input.checked = input.value === String(subscription.paymentMethod);
         }
-        try {
-            await window.kiwiWerfsleutelSlice.restoreOutboxOffer(payload.offer);
-            await window.kiwiSubscriptionStartDates?.restore({ ...payload.offer, variantCode: subscription.variantCode });
-        } finally {
-            window.kiwiSubscriptionRoleRuntime.restoreOutboxSubscriptionRoles(payload);
-        }
+        // Restore the editable recipient fields before the catalog can yield to user input.
+        window.kiwiSubscriptionRoleRuntime.restoreOutboxSubscriptionRoles(payload);
+        await window.kiwiWerfsleutelSlice.restoreOutboxOffer(payload.offer);
+        await window.kiwiSubscriptionStartDates?.restore({ ...payload.offer, variantCode: subscription.variantCode });
         return;
     }
     const dialog = node('sessionOutboxEditor');

@@ -1,4 +1,4 @@
-import { orderDescriptions } from './order-descriptions.js';
+import { orderDescriptions, terminationReasonLabel } from './order-descriptions.js';
 import { subscriptionPeriods } from './subscription-periods.js';
 import {
     createHistoryLoader, historyDate, historyPageSize, historySources, historyTerms, subscriptionHistory
@@ -85,7 +85,7 @@ function publicationTerms(sub, customer, today, descriptions) {
     const billing = [
         term(
             'reason',
-            sub.terminationReason || (sub.status === 'cancelled' || sub.terminationDate ? null : '—')
+            terminationReasonLabel(sub) || (sub.status === 'cancelled' || sub.terminationDate ? null : '—')
         ),
         term('payment', descriptions.payment),
         term('rhythm', descriptions.rhythm),
@@ -285,12 +285,25 @@ function timelineCurrent(entry) {
     return summary;
 }
 
+function timelineMemo(text) {
+    if (typeof text !== 'string' || !text.trim()) return null;
+
+    const note = historyText('div', null, 'record-timeline-note');
+    const heading = historyText('strong', null, 'record-timeline-note-title');
+    heading.innerHTML = iconLabel('clipboard', overviewLabel('historyMemo'));
+    note.append(heading, historyText('p', text, 'record-timeline-memo', 'opaque-text'));
+    return note;
+}
+
 function timelineEvent(event, showOrder, consolidated) {
     const row = historyText('li', null, 'record-timeline-event');
     const day = historyText(event.start ? 'time' : 'span', date(event.start), 'record-timeline-date');
     if (event.start) day.dateTime = event.start;
     const body = historyText('div', null, 'record-timeline-event-body');
-    const category = historyText('div', overviewLabel(event.kind), 'record-timeline-kind');
+    const note = timelineMemo(event.entry.memo);
+    if (note) body.append(note);
+    const kind = note && event.kind === 'historyComplaint' ? 'historyAbelRecord' : event.kind;
+    const category = historyText('div', overviewLabel(kind), 'record-timeline-kind');
     if (event.future) category.append(' · ', overviewLabel('future'));
     body.append(category);
     if (showOrder || consolidated) {
@@ -311,15 +324,10 @@ function timelineEvent(event, showOrder, consolidated) {
         const details = historyDetails(event.terms, overviewLabel(event.kind) + ' · ' + date(event.start));
         if (details) body.append(details);
     } else {
-        const { label, start, end, memo } = event.entry;
+        const { label, start, end } = event.entry;
         if (label) body.append(historyText('p', label, 'record-timeline-event-title', 'opaque-text'));
         if (historyDate(end) && historyDate(end) !== historyDate(start)) {
             body.append(historyText('p', historyDateRange(event.entry), 'record-timeline-meta'));
-        }
-        if (memo) {
-            const note = historyText('p', overviewLabel('historyMemo') + ' · ', 'record-timeline-meta');
-            note.append(historyText('span', memo, 'record-timeline-memo', 'opaque-text'));
-            body.append(note);
         }
     }
     row.append(day, body);

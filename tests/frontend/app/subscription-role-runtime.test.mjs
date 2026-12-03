@@ -1,6 +1,6 @@
 import { createEditorDocument } from '../support/editor-dom.mjs';
 import { renderAddressFields } from '../../../assets/js/app/address-fields.js';
-import { sameSubscriptionPerson } from '../../../assets/js/app/subscription-shared-helpers.js';
+import { sameSubscriptionPerson, matchesSearchHouse, matchesSearchName, searchPhoneDigits } from '../../../assets/js/app/subscription-shared-helpers.js';
 import { createBootstrapSlice } from '../../../assets/js/app/slices/bootstrap-slice.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -154,7 +154,7 @@ function createRuntimeContext(options = {}) {
     const recipientSelectedPerson = options.recipientSelectedPerson || null;
     const requesterSelectedPerson = options.requesterSelectedPerson || null;
     const marketingInputs = Object.fromEntries(['Email', 'Phone', 'Post'].map(channel => [
-        `subOptin${channel}`, ['yes', 'no'].map(value => ({ value, checked: false, disabled: false }))
+        `subOptin${channel}`, ['yes', 'no', ''].map(value => ({ value, checked: false, disabled: false }))
     ]));
 
     const contextObject = {
@@ -229,7 +229,7 @@ function createRuntimeContext(options = {}) {
             kroncrvLogo: '/assets/img/kroncrv-logo.svg'
         },
         kiwiSubscriptionIdentityPricingHelpers: {
-            sameSubscriptionPerson,
+            sameSubscriptionPerson, matchesSearchHouse, matchesSearchName, searchPhoneDigits,
             normalizeNameFragment: sharedNormalizeNameFragment
         },
         DUPLICATE_CHECK_DEBOUNCE_MS: 750,
@@ -842,8 +842,17 @@ async function testSearchSubscriptionRolePersonIncludesWerfsleutelScopeInApiRequ
 
     assert.equal(
         requestedUrl,
-        '/api/v1/persons?page=1&pageSize=10&sortBy=name&name=jane+doe&divisionIds=14&mandants=HMC'
+        '/api/v1/persons?page=1&pageSize=10&sortBy=name&name=Jane+Doe&divisionIds=14&mandants=HMC'
     );
+}
+
+{
+    const person = { firstName: '', initials: 'C.T.', middleName: 'van', lastName: 'Dijk' };
+    for (const query of ['C.T. van Dijk', 'CT van Dijk', 'van Dijk, C. T.']) {
+        assert.equal(matchesSearchName(person, query), true);
+    }
+    assert.equal(matchesSearchName(person, 'C.T. ten Dijk'), false);
+    assert.equal(matchesSearchName(person, 'X.Y. van Dijk'), false);
 }
 
 async function testSearchSubscriptionRolePersonUsesExpandedCustomerSearchFields() {
@@ -881,7 +890,7 @@ async function testSearchSubscriptionRolePersonUsesExpandedCustomerSearchFields(
 
     assert.equal(
         requestedUrl,
-        '/api/v1/persons?page=1&pageSize=10&sortBy=name&postalCode=1217AA&houseNumber=12A&name=jane+doe&customerNumber=11860448&email=jane%40example.org&iban=NL00BANK0123456789&birthDate=1980-07-22&phone=0612345678&divisionIds=6&mandants=KRONCRV'
+        '/api/v1/persons?page=1&pageSize=10&sortBy=name&postalCode=1217AA&houseNumber=12A&name=Jane+Doe&customerNumber=11860448&email=jane%40example.org&phone=0612345678&divisionIds=6&mandants=KRONCRV'
     );
 }
 
@@ -1545,27 +1554,27 @@ function testMarketingPreferencesFollowOnlyTheRecipient() {
     const { context, runtime, marketingInputs } = createRuntimeContext({ recipientSelectedPerson: person });
     const selection = name => marketingInputs[`subOptin${name}`].find(input => input.checked)?.value ?? null;
     runtime.populateSubscriptionRoleEditor('recipient');
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['yes', 'no', null]);
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['yes', 'no', '']);
     assert.equal(marketingInputs.subOptinEmail.every(input => input.disabled), true);
 
     runtime.setSubscriptionRoleMode('recipient', 'create');
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), [null, null, null]);
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['', '', '']);
     assert.equal(marketingInputs.subOptinEmail.every(input => !input.disabled), true);
     marketingInputs.subOptinEmail[1].checked = true;
     runtime.setSubscriptionRoleMode('requester', 'create');
     assert.equal(selection('Email'), 'no');
 
     runtime.setSubscriptionRoleMode('recipient', 'existing');
-    assert.equal(selection('Email'), null);
-    context.subscriptionRoleState.recipient.searchResults = [{ ...person, id: 74, optinEmail: null, optinPhone: '', optinPost: undefined }];
+    assert.equal(selection('Email'), '');
+    context.subscriptionRoleState.recipient.searchResults = [{ ...person, id: 74, optinEmail: null, optinPhone: '', optinPost: 'unknown' }];
     runtime.selectSubscriptionRolePerson('recipient', 74);
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), [null, null, null]);
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['', '', '']);
     runtime.setSubscriptionRoleMode('recipient', 'create');
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), [null, null, null]);
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['', '', '']);
     assert.equal(person.optinEmail, 'yes');
     assert.equal(person.optinPhone, 'no');
     runtime.restoreOutboxSubscriptionRoles({ recipient: { person }, requester: { sameAsRecipient: true } });
-    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['yes', 'no', null], 'saved new-person choices survive role restoration');
+    assert.deepEqual(['Email', 'Phone', 'Post'].map(selection), ['yes', 'no', ''], 'saved new-person choices survive role restoration');
     const newRecipient = runtime.buildSubscriptionRolePayload('recipient', { optinData: {
         optinEmail: 'yes', optinPhone: 'no', optinPost: null
     } });

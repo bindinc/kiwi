@@ -1061,7 +1061,7 @@ body {
     outline-offset: -3px;
 }
 
-.welcome-message .empty-state { text-align: left; }
+.welcome-message .empty-state:not(.welcome-content) { text-align: left; }
 .welcome-message h2 { font-size: var(--font-size-title); margin-bottom: var(--space-2); }
 .history-card .empty-state-small { padding: var(--space-4) 0; text-align: left; }
 
@@ -1929,6 +1929,23 @@ select option {
     padding: var(--panel-padding);
 }
 
+.welcome-message:has(> .welcome-content) {
+    justify-content: center;
+    padding: clamp(var(--space-6), 4vw, var(--space-12)) var(--workspace-padding);
+}
+
+.welcome-content h2 {
+    color: var(--text);
+}
+
+.welcome-illustration {
+    display: block;
+    inline-size: min(100%, 7.5rem);
+    aspect-ratio: 120 / 88;
+    margin: 0 auto var(--space-5);
+    background: url('../img/customer-search-welcome.svg') center / contain no-repeat;
+}
+
 .empty-state {
     text-align: center;
     color: var(--text-muted);
@@ -2142,10 +2159,8 @@ select option {
 }
 .record-timeline-current {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-5);
+    flex-direction: column;
+    gap: var(--space-2);
     padding: var(--space-3) var(--space-4);
     background: var(--surface-selected);
     border-radius: var(--radius-md);
@@ -2201,7 +2216,25 @@ select option {
     font-weight: var(--weight-medium);
     overflow-wrap: anywhere;
 }
-.record-timeline-memo { white-space: pre-wrap; }
+.record-timeline-note {
+    display: grid;
+    gap: var(--space-1);
+    max-inline-size: 70ch;
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-info);
+    border-inline-start: 3px solid var(--action);
+    border-radius: var(--radius-md);
+}
+.record-timeline-note-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.record-timeline-memo {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
 .record-timeline-event-title { font-weight: var(--weight-medium); }
 #customerRecordHistory .record-timeline-details {
     padding: 0;
@@ -3535,7 +3568,8 @@ dialog.form-lightbox::backdrop {
 
 .onepager-container .optin-options {
     display: flex;
-    gap: 1.5rem;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
 }
 
 .onepager-container .optin-options label {
@@ -4779,6 +4813,41 @@ dialog.form-lightbox::backdrop {
 .customer-editor section > h3 {
     margin-bottom: var(--space-3);
 }
+.customer-editor-header-actions,
+.customer-editor-row-actions,
+.customer-editor-optin-choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+.customer-editor-header-actions { justify-content: flex-end; }
+.customer-editor .customer-editor-telephone > section {
+    border: 0;
+    padding-block: var(--space-3);
+}
+.customer-editor .customer-editor-marketing-form {
+    grid-template-columns: minmax(0, 20rem) max-content;
+    align-items: end;
+}
+.customer-editor-optin {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.customer-editor-optin legend { margin-bottom: var(--space-1); }
+.customer-editor .customer-editor-optin-choices label {
+    flex-direction: row;
+    align-items: center;
+    min-height: 28px;
+    padding-inline-end: var(--space-2);
+}
+.customer-editor-marketing-form > .customer-editor-feedback { grid-column: 1 / -1; }
+@media (max-width: 500px) {
+    .customer-editor .customer-editor-marketing-form { grid-template-columns: minmax(0, 1fr); }
+    .customer-editor-marketing-form > button { justify-self: start; }
+}
 .customer-editor-records {
     list-style: none;
     padding: 0;
@@ -4835,7 +4904,7 @@ dialog.form-lightbox::backdrop {
     gap: var(--space-1);
     min-width: 0;
 }
-.customer-editor input:read-only {
+.customer-editor input:not([type="radio"]):read-only {
     background: var(--surface-subdued);
     color: var(--text-muted);
 }
@@ -5256,10 +5325,6 @@ dialog.form-lightbox::backdrop {
     overflow-wrap: anywhere;
 }
 
-#newSubscriptionForm .optin-options {
-    gap: var(--space-4);
-}
-
 #newSubscriptionForm .form-actions {
     min-width: 0;
     flex-direction: row;
@@ -5306,6 +5371,11 @@ dialog.form-lightbox::backdrop {
 @media (max-width: 768px) {
     #newSubscriptionForm {
         padding: var(--space-4);
+    }
+
+    #newSubscriptionForm .optin-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
     }
 
     #newSubscriptionForm .form-actions {

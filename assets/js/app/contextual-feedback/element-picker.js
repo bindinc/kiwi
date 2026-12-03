@@ -6,6 +6,7 @@ export const MINIMUM_AREA_SIZE = 10;
 export function startElementPicker({
     documentRef = document,
     windowRef = documentRef.defaultView || window,
+    surface = documentRef.body,
     onSelect,
     onCancel
 }) {
@@ -22,7 +23,7 @@ export function startElementPicker({
     label.dataset.feedbackIgnore = 'true';
     label.setAttribute('aria-live', 'polite');
 
-    documentRef.body.append(overlay, outline, label);
+    surface.append(overlay, outline, label);
 
     let hoveredElement = null;
     let dragStart = null;

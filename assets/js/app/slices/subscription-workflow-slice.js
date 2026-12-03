@@ -311,6 +311,10 @@ function setCheckedValue(inputName, value) {
     }
 }
 
+function setMarketingPreference(inputName, value) {
+    setCheckedValue(inputName, value === 'yes' || value === 'no' ? value : '');
+}
+
 function closeForm(formId) {
     clearFormDraft(getElementById(formId));
     const closeFormFn = getLegacyFunction('closeForm');
@@ -880,9 +884,9 @@ async function submitSubscription(startPosting, finishPosting) {
         getInputValue('subIBAN')
     );
     const sharedFormData = {
-        optinEmail: getCheckedValue('subOptinEmail', null),
-        optinPhone: getCheckedValue('subOptinPhone', null),
-        optinPost: getCheckedValue('subOptinPost', null)
+        optinEmail: getCheckedValue('subOptinEmail') || null,
+        optinPhone: getCheckedValue('subOptinPhone') || null,
+        optinPost: getCheckedValue('subOptinPost') || null
     };
 
     const optinData = {
@@ -1184,9 +1188,9 @@ export function editCustomer() {
     setInputValue('editEmail', currentCustomer.email || '');
     setInputValue('editPhone', currentCustomer.phone || '');
 
-    setCheckedValue('editOptinEmail', currentCustomer.optinEmail);
-    setCheckedValue('editOptinPhone', currentCustomer.optinPhone);
-    setCheckedValue('editOptinPost', currentCustomer.optinPost);
+    setMarketingPreference('editOptinEmail', currentCustomer.optinEmail);
+    setMarketingPreference('editOptinPhone', currentCustomer.optinPhone);
+    setMarketingPreference('editOptinPost', currentCustomer.optinPost);
 
     showElement('editCustomerForm', 'flex');
 }
@@ -1222,9 +1226,9 @@ export async function saveCustomerEdit(event) {
         city: getInputValue('editCity'),
         email: getInputValue('editEmail'),
         phone: getInputValue('editPhone'),
-        optinEmail: getCheckedValue('editOptinEmail', null),
-        optinPhone: getCheckedValue('editOptinPhone', null),
-        optinPost: getCheckedValue('editOptinPost', null)
+        optinEmail: getCheckedValue('editOptinEmail') || null,
+        optinPhone: getCheckedValue('editOptinPhone') || null,
+        optinPost: getCheckedValue('editOptinPost') || null
     };
 
     const iban = getInputValue('editIban').trim();

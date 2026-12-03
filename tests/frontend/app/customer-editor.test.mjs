@@ -73,7 +73,7 @@ test('writable salutation keeps its raw summary, reset, draft, no-op and version
         personForm().querySelectorAll('button')[1].emit('click');
         assert.equal(salutation().value, raw, 'reset restores the registered letter value');
         salutation().value = 'Retained letter draft'; salutation().emit('input');
-        dialog.querySelectorAll('button')[0].emit('click');
+        dialog.querySelectorAll('button').find(button => button.getAttribute('aria-label') === 'Sluiten').emit('click');
         await openCustomerEditor(customer, options);
         assert.equal(salutation().value, 'Retained letter draft');
         personForm().querySelectorAll('button')[1].emit('click');
@@ -147,7 +147,7 @@ test('dismissed source edits retain input and version until a workspace reset', 
         const input = dialog.querySelectorAll('input')[0];
         input.value = 'Unsubmitted draft';
         input.emit('input');
-        dialog.querySelectorAll('button')[0].emit('click');
+        dialog.querySelectorAll('button').find(button => button.getAttribute('aria-label') === 'Sluiten').emit('click');
         assert.equal(dialog.open, false);
         await openCustomerEditor(customer, options);
         assert.equal(dialog.open, true);
@@ -263,7 +263,9 @@ test('editor marks every record summary sensitive while retaining public source,
         await openCustomerEditor({ id: 'private-reference', credentialKey: 'test', lastName: 'Sentinel Name', mandant: 'Public source' }, {
             api: { async get() { return { capabilities: { operations: {} }, version: null, sections: {
                 phone: [{ id: 'phone', fields: { areaCode: '020', number: '1234567' } }],
-                person: [{ id: 'person', fields: { firstName: 'Sentinel Name' } }]
+                person: [{ id: 'person', fields: { firstName: 'Sentinel Name' } }],
+                address: [{ id: 'a1', fields: { street: 'Example' } }],
+                bank: [{ id: 'b1', maskedIban: 'NL •••• 1234', fields: {} }]
             } }; } }, refresh() {}
         });
         const dialog = document.body.children[0];
@@ -307,7 +309,7 @@ test('every collection record is visible before selection and each direct action
             for (const [index, item] of items.entries()) {
                 const expectedSummary = item.maskedIban || Object.values(item.fields).filter(Boolean).join(' · ');
                 assert.ok(rows[index].textContent.includes(expectedSummary));
-                assert.ok(rows[index].textContent.includes('Geldigheid niet beschikbaar'));
+                assert.equal(rows[index].textContent.includes('Geldigheid niet beschikbaar'), ['address', 'bank'].includes(section));
                 assert.equal(recordActions(region)[index].textContent, 'Bekijken');
                 recordActions(region)[index].emit('click');
                 const form = region.querySelector('form');
@@ -443,7 +445,7 @@ test('new record copy uses existing NL and EN keys and annotations without chang
             const button = recordActions(region)[0];
             assert.equal(button.textContent, locale === 'en' ? 'View' : 'Bekijken');
             assert.equal(button.getAttribute('data-i18n'), 'customerEditorRecords.view');
-            assert.ok(region.textContent.includes(locale === 'en' ? 'Validity unavailable' : 'Geldigheid niet beschikbaar'));
+            assert.ok(!region.textContent.includes(locale === 'en' ? 'Validity unavailable' : 'Geldigheid niet beschikbaar'));
             assert.ok(sectionRegion(dialog, 'address').textContent.includes(locale === 'en' ? 'No data available' : 'Geen gegevens beschikbaar'));
             button.emit('click');
             assert.equal(region.querySelector('input').value, 'raw@example.org');
@@ -503,4 +505,28 @@ test('a null-identity masked bank record cannot delete through a synthetic disab
         assert.ok(region.textContent.includes('NL •••• 1234'));
         assert.ok(!region.textContent.includes('NL00FULLPRIVATEIBAN'));
     } finally { globalThis.document = previousDocument; globalThis.window = previousWindow; }
+});
+
+test('source marketing preferences distinguish consent, refusal, unknown and a failed lookup', async () => {
+    const previousDocument = globalThis.document;
+    try {
+        for (const marketingPreferences of [{ email: true, phone: false, post: null }, null]) {
+            globalThis.document = createEditorDocument();
+            const model = { sections: {}, capabilities: { operations: {} }, marketingPreferences };
+            await openCustomerEditor({ id: 'fixture', credentialKey: 'fixture' }, {
+                api: { async get() { return model; } }, refresh() {}
+            });
+            const region = sectionRegion(document.body.children[0], 'marketing');
+            assert.equal(region.querySelectorAll('button').length, 0);
+            if (marketingPreferences === null) {
+                assert.equal(region.querySelectorAll('input').length, 0);
+                assert.equal(region.querySelectorAll('p')[0].getAttribute('data-i18n'), 'customerEditorRecords.marketingUnavailable');
+                continue;
+            }
+            const values = region.querySelectorAll('input');
+            assert.equal(values.length, 9);
+            assert.deepEqual(values.filter(node => node.checked).map(node => node.value), ['yes', 'no', '']);
+            assert.ok(values.every(node => node.disabled && node.getAttribute('data-feedback-sensitive')));
+        }
+    } finally { globalThis.document = previousDocument; }
 });

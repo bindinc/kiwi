@@ -11,6 +11,14 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class PersonSearchClient
 {
+    // Webabo GET /complaints/reasons, verified across all ten configured profiles on 2026-12-03.
+    private const COMPLAINT_REASONS = [
+        'NB' => 'Niet ontvangen',
+        'MA' => 'Misdruk adres',
+        'MG' => 'Misdruk gids',
+        'BG' => 'Beschadigde gids',
+    ];
+
     public function __construct(
         private readonly HupApiConfigProvider $configProvider,
         private readonly WebaboAccessTokenProvider $accessTokenProvider,
@@ -98,13 +106,69 @@ final class PersonSearchClient
                 $complaint = 'complaints' === $section;
                 $items[] = [
                     'start' => $entry['startDate'] ?? null, 'end' => $entry['endDate'] ?? null,
-                    'label' => $complaint ? ($entry['reason']['description'] ?? $entry['complaintType']['name'] ?? null)
+                    'label' => $complaint ? self::complaintLabel($entry)
                         : ($entry['intermissionType']['description'] ?? null),
                     'memo' => $complaint ? ($entry['memo']['text'] ?? null) : ($entry['memo'] ?? null),
                 ];
             }
         }
         return ['items' => $items, 'hasMore' => $page + 1 < ($result['totalPages'] ?? 1)];
+    }
+
+    private static function complaintLabel(array $entry): ?string
+    {
+        $type = $entry['complaintType'] ?? [];
+        $reason = $entry['reason'] ?? [];
+        $code = trim($type['name'] ?? '');
+        $description = trim($type['description'] ?? '');
+        $category = trim($reason['description'] ?? '');
+
+        if ('' === $code && '' === $description) {
+            $code = trim($reason['name'] ?? '') ?: $category;
+        }
+        if ('' === $description || 0 === strcasecmp($description, $code)) {
+            $description = self::COMPLAINT_REASONS[strtoupper($code)] ?? '';
+        }
+
+        $parts = [];
+        foreach ([$code, $description, $category] as $part) {
+            if ('' !== $part) {
+                $parts[mb_strtolower($part)] ??= $part;
+            }
+        }
+
+        return [] === $parts ? null : implode(' · ', $parts);
+    }
+
+    public function getMarketingPreferences(string $personId, string $credentialName): array
+    {
+        return MarketingPreferences::forDate($this->getAdditionalData($personId, $credentialName), MarketingPreferences::today());
+    }
+
+    public function getAdditionalData(string $personId, string $credentialName): array
+    {
+        $url = $this->buildPersonUrl($personId).'/additionaldata';
+        $attributes = [];
+        $page = 0;
+        $totalPages = null;
+        do {
+            $query = http_build_query(['page' => $page, 'pagesize' => 10]);
+            $result = $this->requestJson($credentialName, $url.'?'.$query, 'marketing preferences', false);
+            $totalPages ??= $result['totalPages'] ?? null;
+            $samePage = ($result['pageNumber'] ?? null) === $page && ($result['totalPages'] ?? null) === $totalPages;
+            $entries = $result['content'] ?? null;
+            $validEntries = is_array($entries) && array_is_list($entries);
+            if (!$samePage || !is_int($totalPages) || $totalPages < 0 || !$validEntries) {
+                throw new \RuntimeException('Incomplete additional data for marketing preferences.');
+            }
+            if ([] === $entries && $page + 1 < $totalPages) {
+                throw new \RuntimeException('Missing page of additional data for marketing preferences.');
+            }
+            array_push($attributes, ...$entries);
+            ++$page;
+        } while ($page < $totalPages);
+
+        return $attributes;
     }
 
     public function getMainAddress(string $personId, string $credentialName): array
