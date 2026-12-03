@@ -10,6 +10,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
+- Remove the IBAN and birth date hint from customer search forms. [sc-208438]
 - Restore feedback in customer details and support marketing choices, dated address changes, grouped telephone numbers, and source-provided address and bank validity. [sc-208521]
 - Enable customer POST and PATCH operations on Kiwi Preview with AbelT personal routing, using the existing brand credentials and a shared stale-read check. [sc-208521]
 
