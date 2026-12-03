@@ -1061,7 +1061,7 @@ body {
     outline-offset: -3px;
 }
 
-.welcome-message .empty-state { text-align: left; }
+.welcome-message .empty-state:not(.welcome-content) { text-align: left; }
 .welcome-message h2 { font-size: var(--font-size-title); margin-bottom: var(--space-2); }
 .history-card .empty-state-small { padding: var(--space-4) 0; text-align: left; }
 
@@ -1927,6 +1927,23 @@ select option {
     align-items: flex-start;
     justify-content: flex-start;
     padding: var(--panel-padding);
+}
+
+.welcome-message:has(> .welcome-content) {
+    justify-content: center;
+    padding: clamp(var(--space-6), 4vw, var(--space-12)) var(--workspace-padding);
+}
+
+.welcome-content h2 {
+    color: var(--text);
+}
+
+.welcome-illustration {
+    display: block;
+    inline-size: min(100%, 7.5rem);
+    aspect-ratio: 120 / 88;
+    margin: 0 auto var(--space-5);
+    background: url('../img/customer-search-welcome.svg') center / contain no-repeat;
 }
 
 .empty-state {
