@@ -9,6 +9,7 @@ export function createEditorDocument() {
             replaceChildren(...items) { this.children = []; this.append(...items); },
             setAttribute(key, value) { this.attributes[key] = value; },
             getAttribute(key) { return this.attributes[key] ?? null; },
+            removeAttribute(key) { delete this.attributes[key]; },
             addEventListener(name, listener) { (this.listeners[name] ||= []).push(listener); },
             removeEventListener(name, listener) { this.listeners[name] = (this.listeners[name] || []).filter((item) => item !== listener); },
             emit(name) { for (const listener of this.listeners[name] || []) listener({ preventDefault() {} }); },

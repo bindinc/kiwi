@@ -16,6 +16,7 @@ const en = {
         "savePreferences": "Save preferences",
         "savingPreferences": "Saving preferences…",
         "savedPreferences": "Preferences saved and reloaded from Abel.",
+        "preferencesReadbackMismatch": "After reloading, Kiwi could not confirm the choices for {channels} in Abel.",
         "confirmedPreferences": "Confirmed in Abel for {channels}. Reload the customer before making further changes.",
         "unconfirmedPreferences": "The save could not be confirmed. Reload the customer before trying again.",
         "viewDetails": "View customer details",

@@ -14,6 +14,11 @@ function preferenceValue(preference) {
     if (preference === false) return 'no';
     return '';
 }
+
+function confirmsPreference(model, channel, value) {
+    const expected = value === '' ? null : value === 'yes';
+    return model?.marketingPreferences?.[channel] === expected;
+}
 let nextEditorId = 0;
 
 const sections = {
@@ -189,12 +194,16 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
         requiresReload = false;
         status.setAttribute('data-state', '');
         if (validityDate) {
+            status.removeAttribute('data-feedback-public');
+            status.setAttribute('data-feedback-sensitive', 'date');
             status.textContent = t('customerEditorRecords.asOf', { date: formatDate(validityDate) });
             renderSection('address', sections.address, model, content);
             renderSection('bank', sections.bank, model, content);
             renderValidityLookup(validityDate);
             return model;
         }
+        status.removeAttribute('data-feedback-sensitive');
+        status.setAttribute('data-feedback-public', '');
         status.textContent = Object.values(model.capabilities.operations).some((item) => item.enabled)
             ? 'Sla wijzigingen per onderdeel op.'
             : model.capabilities.roleCanWrite
@@ -314,8 +323,9 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             });
         }
         form.addEventListener('change', () => {
+            if (saving || requiresReload) return;
             dirty = changedPreferences().length > 0;
-            save.disabled = requiresReload || !dirty;
+            save.disabled = !dirty;
             if (dirty) lockOtherSections(form);
             else unlockOtherSections();
         });
@@ -324,11 +334,11 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             if (saving || requiresReload || !isCurrent()) return;
             const changes = changedPreferences();
             if (!changes.length) return;
-            const groups = form.querySelectorAll('fieldset');
+            const radios = form.querySelectorAll('input');
             const confirmed = [];
             let source = model;
             saving = save.disabled = close.disabled = dismiss.disabled = true;
-            for (const group of groups) group.disabled = true;
+            for (const radio of radios) radio.disabled = true;
             feedback.textContent = t('customerEditorRecords.savingPreferences');
             try {
                 for (const [channel, preference] of changes) {
@@ -338,24 +348,32 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                     source = await api.request('PATCH', `/api/v1/persons/${encodeURIComponent(personId)}/marketing-preferences/${channel}`,
                         { credentialKey, expectedVersion: source.marketingVersion, changes: { preference } },
                         { headers: { 'Idempotency-Key': crypto.randomUUID() } });
-                    const expected = preference === '' ? null : preference === 'yes';
-                    if (source?.marketingPreferences?.[channel] !== expected) {
+                    if (!confirmsPreference(source, channel, preference)) {
                         throw new Error('Marketing preference was not confirmed');
                     }
                     confirmed.push(channel);
                 }
-                await load();
-                dirty = false;
-                status.textContent = t('customerEditorRecords.savedPreferences');
-                content.querySelector('[data-customer-section="marketing"] input:checked')?.focus();
                 if (isCurrent()) await refresh();
+                const updated = await load();
+                if (!updated) return;
+                dirty = false;
+                const unconfirmed = changes
+                    .filter(([channel, preference]) => !confirmsPreference(updated, channel, preference))
+                    .map(([channel]) => t(`customerEditorRecords.${marketingChannels[channel]}`));
+                if (unconfirmed.length) {
+                    status.setAttribute('data-state', 'error');
+                    status.textContent = t('customerEditorRecords.preferencesReadbackMismatch', { channels: unconfirmed.join(', ') });
+                } else {
+                    status.textContent = t('customerEditorRecords.savedPreferences');
+                }
+                content.querySelector('[data-customer-section="marketing"] input:checked')?.focus();
             } catch {
                 requiresReload = true;
                 const channels = confirmed.map(channel => t(`customerEditorRecords.${marketingChannels[channel]}`)).join(', ');
                 const feedbackKey = confirmed.length ? 'confirmedPreferences' : 'unconfirmedPreferences';
                 feedback.textContent = t(`customerEditorRecords.${feedbackKey}`, { channels });
             } finally {
-                for (const group of groups) group.disabled = requiresReload;
+                for (const radio of radios) radio.disabled = requiresReload;
                 saving = close.disabled = dismiss.disabled = false;
             }
         });

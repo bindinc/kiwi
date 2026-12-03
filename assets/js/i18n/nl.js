@@ -16,6 +16,7 @@ const nl = {
         "savePreferences": "Voorkeuren opslaan",
         "savingPreferences": "Voorkeuren worden opgeslagen…",
         "savedPreferences": "Voorkeuren opgeslagen en opnieuw uit Abel geladen.",
+        "preferencesReadbackMismatch": "Na het herladen kon Kiwi de keuzes voor {channels} niet bevestigen in Abel.",
         "confirmedPreferences": "In Abel bevestigd voor {channels}. Laad de klant opnieuw voordat je verder wijzigt.",
         "unconfirmedPreferences": "Opslaan kon niet worden bevestigd. Laad de klant opnieuw voordat je het weer probeert.",
         "viewDetails": "Gegevens bekijken",

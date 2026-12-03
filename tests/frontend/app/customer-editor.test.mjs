@@ -559,6 +559,74 @@ test('one form and one submit button cover all editable marketing channels', asy
     } finally { globalThis.document = previousDocument; }
 });
 
+test('marketing radios lock during save and an inconsistent final readback is reported', async () => {
+    const previousDocument = globalThis.document;
+    const previousFormData = globalThis.FormData;
+    globalThis.document = createEditorDocument();
+    globalThis.FormData = class {
+        constructor(form) {
+            this.selected = new Map(form.querySelectorAll('input')
+                .filter(input => input.checked && !input.disabled)
+                .map(input => [input.name, input.value]));
+        }
+        get(name) { return this.selected.get(name) ?? null; }
+    };
+    const model = (marketingVersion, marketingPreferences) => ({
+        sections: {},
+        capabilities: { operations: { 'marketing.update': { enabled: true } } },
+        marketingVersion,
+        marketingPreferences,
+    });
+    const initial = model('v1', { email: true, phone: true, post: null });
+    const firstWrite = model('v2', { email: false, phone: true, post: null });
+    const secondWrite = model('v3', { email: false, phone: null, post: null });
+    const finalRead = model('v4', { email: true, post: null });
+    const firstResponse = Promise.withResolvers();
+    const writes = [];
+    let reads = 0;
+    try {
+        await openCustomerEditor({ personId: 'fixture', credentialKey: 'fixture' }, {
+            api: {
+                async get() { return reads++ === 0 ? initial : finalRead; },
+                async request(method, url, data) {
+                    writes.push(data);
+                    return writes.length === 1 ? firstResponse.promise : secondWrite;
+                },
+            },
+            refresh() {},
+        });
+        const dialog = document.body.querySelector('dialog');
+        const marketing = sectionRegion(dialog, 'marketing');
+        const form = marketing.querySelector('form');
+        const radios = form.querySelectorAll('input');
+        for (const input of radios) {
+            if (input.name === 'email') input.checked = input.value === 'no';
+            if (input.name === 'phone') input.checked = input.value === '';
+        }
+        form.emit('change');
+        form.emit('submit');
+        form.emit('submit');
+        assert.equal(writes.length, 1);
+        assert.equal(radios.length, 9);
+        assert.ok(radios.every(input => input.disabled));
+        assert.equal(form.querySelector('button').disabled, true);
+        firstResponse.resolve(firstWrite);
+        await settle();
+        assert.deepEqual(writes.map(({ expectedVersion, changes }) => [expectedVersion, changes.preference]), [
+            ['v1', 'no'], ['v2', ''],
+        ]);
+        const status = dialog.querySelectorAll('p').find(node => node.className === 'customer-editor-status');
+        assert.equal(status.textContent, i18n.t('customerEditorRecords.preferencesReadbackMismatch', { channels: 'E-mailcontact, Telefonisch contact' }));
+        assert.equal(status.getAttribute('data-state'), 'error');
+        const currentRadios = sectionRegion(dialog, 'marketing').querySelectorAll('input');
+        assert.ok(currentRadios.every(input => !input.disabled));
+        assert.equal(currentRadios.find(input => input.name === 'email' && input.checked).value, 'yes');
+    } finally {
+        globalThis.document = previousDocument;
+        globalThis.FormData = previousFormData;
+    }
+});
+
 test('customer details move the original feedback control into the dialog and return it on close and reset', async () => {
     const previousDocument = globalThis.document;
     globalThis.document = createEditorDocument();
@@ -611,10 +679,15 @@ test('the validity date loads a read-only address and bank snapshot and can retu
         });
         const dialog = document.body.children[0];
         const dateForm = dialog.querySelectorAll('form').at(-1);
+        const status = dialog.querySelectorAll('p').find(node => node.className === 'customer-editor-status');
+        assert.equal(status.getAttribute('data-feedback-public'), '');
         dateForm.querySelector('input').value = '2030-01-04';
         dateForm.emit('submit');
         await settle();
         assert.match(urls.at(-1), /&validityDate=2030-01-04$/);
+        assert.match(status.textContent, /2030/);
+        assert.equal(status.getAttribute('data-feedback-public'), null);
+        assert.equal(status.getAttribute('data-feedback-sensitive'), 'date');
         assert.match(sectionRegion(dialog, 'address').textContent, /Nieuwe straat/);
         assert.match(sectionRegion(dialog, 'bank').textContent, /NL •••• 1000/);
         assert.equal(sectionRegion(dialog, 'marketing'), undefined);
@@ -622,6 +695,8 @@ test('the validity date loads a read-only address and bank snapshot and can retu
         dialog.querySelectorAll('form').at(-1).querySelectorAll('button')[1].emit('click');
         await settle();
         assert.equal(urls.at(-1), urls[0]);
+        assert.equal(status.getAttribute('data-feedback-public'), '');
+        assert.equal(status.getAttribute('data-feedback-sensitive'), null);
         assert.match(sectionRegion(dialog, 'address').textContent, /Oude straat/);
     } finally { globalThis.document = previousDocument; }
 });
