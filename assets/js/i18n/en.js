@@ -1112,7 +1112,6 @@ const en = {
         "resetComplete": "Customer work session ended. Ready for a new customer."
     },
     "search": {
-        "verifyAfterSelection": "You can check the IBAN and date of birth after selecting a customer.",
         "surnameFirstName": "Last name, optionally with first name or initials",
         "resultSummaryOne": "customer found",
         "resultSummaryMany": "customers found",
