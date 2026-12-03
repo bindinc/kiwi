@@ -204,6 +204,10 @@ final class PersonSearchClientTest extends TestCase
             self::assertSame('GET', $method);
             self::assertSame('/subscription/public/persons/verified-id/additionaldata', parse_url($url, PHP_URL_PATH));
             parse_str(parse_url($url, PHP_URL_QUERY), $params);
+            // AbelT rejects larger pages for this endpoint with HTTP 400.
+            if (($params['pagesize'] ?? null) !== '10') {
+                return new MockResponse('{}', ['http_code' => 400]);
+            }
             $page = (int) $params['page'];
             return new MockResponse(json_encode(['pageNumber' => $page, 'totalPages' => 2,
                 'content' => $page === 0 ? [['rId' => 'other', 'additionalItems' => []]] : [$attribute]]));
