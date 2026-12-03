@@ -100,8 +100,11 @@ services:
         arguments:
             $persons: '@customer_editing.persons'
 
+    App\SubscriptionApi\CustomerWriteAuthentication:
+        arguments:
+            $webaboTokens: '@address.webabo_tokens'
+
     App\SubscriptionApi\CustomerWriteClient:
         arguments:
             $httpClient: '@address.http_client'
-            $tokens: '@address.webabo_tokens'
             $persons: '@customer_editing.persons'

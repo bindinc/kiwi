@@ -7,7 +7,6 @@ namespace App\SubscriptionApi;
 use App\Http\ApiProblemException;
 use App\Security\BusinessAccess;
 use App\Webabo\HupApiConfigProvider;
-use App\Webabo\WebaboAccessTokenProvider;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
@@ -18,7 +17,7 @@ final class CustomerWriteClient
         private readonly CustomerMutationPolicy $policy,
         private readonly CustomerMutationInput $input,
         private readonly HupApiConfigProvider $config,
-        private readonly WebaboAccessTokenProvider $tokens,
+        private readonly CustomerWriteAuthentication $authentication,
         private readonly HttpClientInterface $httpClient,
         private readonly BusinessAccess $access,
         private readonly PersonSearchClient $persons,
@@ -67,7 +66,7 @@ final class CustomerWriteClient
         if (!str_starts_with($baseUrl, 'https://')) {
             throw new ApiProblemException(503, 'source_transport_unavailable', 'A secure source endpoint is required');
         }
-        $headers = $condition + ['Accept' => 'application/json', 'Authorization' => 'Bearer '.$this->tokens->getAccessToken($credential->name)];
+        $headers = $condition + ['Accept' => 'application/json', 'Authorization' => 'Bearer '.$this->authentication->accessToken($credential->name)];
         $options = ['headers' => $headers, 'timeout' => 15.0, 'max_redirects' => 0];
         if (null !== $definition['contentType']) {
             $options['headers']['Content-Type'] = $definition['contentType'];

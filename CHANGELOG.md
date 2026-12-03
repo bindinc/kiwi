@@ -15,6 +15,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Security
 
+- Require dedicated employee authorization for AbelO customer writes and retain brand-specific WebAbo authentication for AbelT in the guarded mutation client. [sc-208521]
 - Update the Debian FrankenPHP runtime to 1.14.0 with PHP 8.5.13 and patched Go dependencies. [sc-208444]
 
 ### Fixed
