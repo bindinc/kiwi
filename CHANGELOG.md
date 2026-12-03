@@ -10,7 +10,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
-- Keep the original floating feedback button available in Customer Details, save and verify all three marketing preferences with one action, and view addresses and bank accounts as of a selected date without exposing that date in feedback screenshots. [sc-208521]
+- Keep the original floating feedback button available in Customer Details, save and verify all three marketing preferences with one action, reload customer details after a partial save, and view addresses and bank accounts as of a selected date without exposing that date in feedback screenshots. [sc-208521]
 - Remove the IBAN and birth date hint from customer search forms. [sc-208438]
 - Restore feedback in customer details and support marketing choices, dated address changes, grouped telephone numbers, and source-provided address and bank validity. [sc-208521]
 - Enable customer POST and PATCH operations on Kiwi Preview with AbelT personal routing, using the existing brand credentials and a shared stale-read check. [sc-208521]

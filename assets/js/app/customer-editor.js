@@ -89,7 +89,8 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     const dialog = element('dialog', '', 'form-lightbox customer-editor');
     editors.set(key, async () => {
         showEditor();
-        if (loadFailed) await loadWithStatus();
+        if (requiresReload) await reloadCurrentDetails();
+        else if (loadFailed) await loadWithStatus();
     });
     const card = element('div', '', 'card onepager-container');
     const header = element('div', '', 'form-header');
@@ -128,6 +129,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     const status = element('p', 'Klantgegevens laden…', 'customer-editor-status');
     status.id = `customer-editor-status-${editorId}`;
     status.setAttribute('role', 'status');
+    status.tabIndex = -1;
     status.setAttribute('data-feedback-public', '');
     const content = element('div');
     const actions = element('div', '', 'form-actions');
@@ -219,6 +221,24 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
         }
         renderValidityLookup();
         return model;
+    }
+
+    async function reloadCurrentDetails() {
+        if (saving || !requiresReload || !isCurrent()) return;
+        saving = close.disabled = dismiss.disabled = true;
+        status.setAttribute('data-state', 'pending');
+        status.textContent = t('customerEditorRecords.reloadingDetails');
+        try {
+            if (!await load()) return;
+            dirty = false;
+            status.focus();
+        } catch {
+            if (abort.signal.aborted || !isCurrent()) return;
+            status.setAttribute('data-state', 'error');
+            status.textContent = t('customerEditorRecords.reloadDetailsFailed');
+        } finally {
+            saving = close.disabled = dismiss.disabled = false;
+        }
     }
 
     function renderValidityLookup(validityDate = '') {
@@ -353,7 +373,6 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                     }
                     confirmed.push(channel);
                 }
-                if (isCurrent()) await refresh();
                 const updated = await load();
                 if (!updated) return;
                 dirty = false;
@@ -371,10 +390,30 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 requiresReload = true;
                 const channels = confirmed.map(channel => t(`customerEditorRecords.${marketingChannels[channel]}`)).join(', ');
                 const feedbackKey = confirmed.length ? 'confirmedPreferences' : 'unconfirmedPreferences';
+                feedback.setAttribute('data-state', 'error');
                 feedback.textContent = t(`customerEditorRecords.${feedbackKey}`, { channels });
+                const reload = recordText('button', 'reloadDetails', 'btn btn-secondary');
+                reload.type = 'button';
+                reload.addEventListener('click', async () => {
+                    reload.disabled = true;
+                    await reloadCurrentDetails();
+                    reload.disabled = false;
+                });
+                form.append(reload);
+                return;
             } finally {
                 for (const radio of radios) radio.disabled = requiresReload;
                 saving = close.disabled = dismiss.disabled = false;
+            }
+
+            // Refresh the surrounding overview after the editor has shown the authoritative result.
+            if (!isCurrent()) return;
+            const savedView = content.querySelector('section');
+            try {
+                await refresh();
+            } catch {
+                if (abort.signal.aborted || !isCurrent() || saving || requiresReload || !content.contains(savedView)) return;
+                status.textContent += ` ${t('customerEditorRecords.overviewRefreshFailed')}`;
             }
         });
     }

@@ -559,18 +559,20 @@ test('one form and one submit button cover all editable marketing channels', asy
     } finally { globalThis.document = previousDocument; }
 });
 
+class CheckedFormData {
+    constructor(form) {
+        this.selected = new Map(form.querySelectorAll('input')
+            .filter(input => input.checked && !input.disabled)
+            .map(input => [input.name, input.value]));
+    }
+    get(name) { return this.selected.get(name) ?? null; }
+}
+
 test('marketing radios lock during save and an inconsistent final readback is reported', async () => {
     const previousDocument = globalThis.document;
     const previousFormData = globalThis.FormData;
     globalThis.document = createEditorDocument();
-    globalThis.FormData = class {
-        constructor(form) {
-            this.selected = new Map(form.querySelectorAll('input')
-                .filter(input => input.checked && !input.disabled)
-                .map(input => [input.name, input.value]));
-        }
-        get(name) { return this.selected.get(name) ?? null; }
-    };
+    globalThis.FormData = CheckedFormData;
     const model = (marketingVersion, marketingPreferences) => ({
         sections: {},
         capabilities: { operations: { 'marketing.update': { enabled: true } } },
@@ -582,8 +584,10 @@ test('marketing radios lock during save and an inconsistent final readback is re
     const secondWrite = model('v3', { email: false, phone: null, post: null });
     const finalRead = model('v4', { email: true, post: null });
     const firstResponse = Promise.withResolvers();
+    const overviewResponse = Promise.withResolvers();
     const writes = [];
     let reads = 0;
+    let readCountAtRefresh;
     try {
         await openCustomerEditor({ personId: 'fixture', credentialKey: 'fixture' }, {
             api: {
@@ -593,7 +597,10 @@ test('marketing radios lock during save and an inconsistent final readback is re
                     return writes.length === 1 ? firstResponse.promise : secondWrite;
                 },
             },
-            refresh() {},
+            refresh() {
+                readCountAtRefresh = reads;
+                return overviewResponse.promise;
+            },
         });
         const dialog = document.body.querySelector('dialog');
         const marketing = sectionRegion(dialog, 'marketing');
@@ -621,6 +628,98 @@ test('marketing radios lock during save and an inconsistent final readback is re
         const currentRadios = sectionRegion(dialog, 'marketing').querySelectorAll('input');
         assert.ok(currentRadios.every(input => !input.disabled));
         assert.equal(currentRadios.find(input => input.name === 'email' && input.checked).value, 'yes');
+        assert.equal(readCountAtRefresh, 2, 'the independent readback is complete before the overview refresh');
+        overviewResponse.reject(new Error('Customer overview unavailable'));
+        await settle();
+        assert.equal(status.textContent, [
+            i18n.t('customerEditorRecords.preferencesReadbackMismatch', { channels: 'E-mailcontact, Telefonisch contact' }),
+            i18n.t('customerEditorRecords.overviewRefreshFailed'),
+        ].join(' '));
+        assert.ok(currentRadios.every(input => !input.disabled));
+    } finally {
+        globalThis.document = previousDocument;
+        globalThis.FormData = previousFormData;
+    }
+});
+
+test('recovering after a partial marketing save reads the source and never resends writes', async () => {
+    const previousDocument = globalThis.document;
+    const previousFormData = globalThis.FormData;
+    globalThis.FormData = CheckedFormData;
+    const customer = { personId: 'fixture', credentialKey: 'fixture' };
+    const source = (marketingVersion, email, phone) => ({
+        sections: {},
+        capabilities: { operations: { 'marketing.update': { enabled: true } } },
+        marketingVersion,
+        marketingPreferences: { email, phone, post: null },
+    });
+    try {
+        for (const recovery of ['button', 'reopen']) {
+            globalThis.document = createEditorDocument();
+            let reads = 0;
+            const writes = [];
+            const options = {
+                api: {
+                    async get() {
+                        reads++;
+                        if (reads === 1) return source('v1', false, false);
+                        if (reads === 2) throw new Error('Temporary read failure');
+                        if (reads === 3) return source('v2', true, false);
+                        return source('v3', true, true);
+                    },
+                    async request(method, url, data) {
+                        writes.push([url.split('/').at(-1), data.expectedVersion]);
+                        if (writes.length === 2) throw new Error('Phone change declined');
+                        return writes.length === 1 ? source('v2', true, false) : source('v3', true, true);
+                    },
+                },
+                refresh() {},
+            };
+            await openCustomerEditor(customer, options);
+            const dialog = document.body.querySelector('dialog');
+            const marketingForm = () => sectionRegion(dialog, 'marketing').querySelector('form');
+            const form = marketingForm();
+            for (const input of form.querySelectorAll('input')) {
+                if (['email', 'phone'].includes(input.name)) input.checked = input.value === 'yes';
+            }
+            form.emit('change');
+            form.emit('submit');
+            await settle();
+            assert.deepEqual(writes, [['email', 'v1'], ['phone', 'v2']]);
+            assert.ok(form.querySelectorAll('input').every(input => input.disabled));
+            assert.match(form.textContent, /In Abel bevestigd voor E-mailcontact/);
+            const reload = form.querySelectorAll('button').find(button => button.getAttribute('data-i18n') === 'customerEditorRecords.reloadDetails');
+            assert.equal(reload.type, 'button');
+            reload.emit('click');
+            await settle();
+            assert.equal(reads, 2);
+            assert.equal(writes.length, 2);
+            assert.equal(reload.disabled, false);
+            assert.equal(marketingForm(), form);
+            assert.match(dialog.textContent, /De actuele klantgegevens konden niet worden geladen/);
+
+            if (recovery === 'button') {
+                reload.emit('click');
+                await settle();
+            } else {
+                dialog.close();
+                await openCustomerEditor(customer, options);
+            }
+            assert.equal(reads, 3);
+            assert.equal(writes.length, 2);
+            const reloaded = marketingForm();
+            assert.notEqual(reloaded, form);
+            assert.ok(reloaded.querySelectorAll('input').every(input => !input.disabled));
+            assert.deepEqual(reloaded.querySelectorAll('input').filter(input => input.checked).map(input => input.value), ['yes', 'no', '']);
+            for (const input of reloaded.querySelectorAll('input')) {
+                if (input.name === 'phone') input.checked = input.value === 'yes';
+            }
+            reloaded.emit('change');
+            reloaded.emit('submit');
+            await settle();
+            assert.deepEqual(writes, [['email', 'v1'], ['phone', 'v2'], ['phone', 'v2']]);
+            assert.match(dialog.textContent, /Voorkeuren opgeslagen en opnieuw uit Abel geladen/);
+        }
     } finally {
         globalThis.document = previousDocument;
         globalThis.FormData = previousFormData;
