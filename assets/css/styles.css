@@ -773,42 +773,128 @@ body {
     background: var(--surface-subdued);
 }
 
-.status-menu-item[data-status-option]::before {
+.agent-availability {
+    margin: var(--space-3) var(--space-4) var(--space-1);
+}
+
+.agent-availability-trigger {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface-subdued);
+    color: var(--text);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+}
+
+.agent-availability[open] > summary,
+.agent-availability-trigger:hover {
+    border-color: var(--action);
+}
+
+.agent-availability summary::-webkit-details-marker {
+    display: none;
+}
+
+.agent-availability summary::after {
     content: "";
-    width: 0.65rem;
-    height: 0.65rem;
-    border-radius: 50%;
+    width: 0.45rem;
+    height: 0.45rem;
+    margin-inline-start: auto;
+    border: solid currentColor;
+    border-width: 0 1px 1px 0;
+    transform: translateY(-2px) rotate(45deg);
     flex-shrink: 0;
 }
 
-.status-menu-item[data-status-option="ready"]::before {
+.agent-availability details[open] > summary::after,
+.agent-availability[open] > summary::after {
+    transform: translateY(2px) rotate(225deg);
+}
+
+.agent-availability-panel {
+    margin-top: var(--space-2);
+    padding: var(--space-1);
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.agent-profile-menu[data-availability-side] .agent-availability-panel {
+    position: fixed;
+    top: var(--availability-top);
+    left: var(--availability-right);
+    width: var(--availability-width);
+    max-height: var(--availability-height);
+    transform: translateX(-100%);
+    margin-top: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: var(--elevation-overlay);
+}
+
+.agent-availability-symbol {
+    display: inline-grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+    border-radius: 50%;
+    line-height: 1;
+    font-weight: var(--weight-strong);
     background: var(--status-ready);
+    color: var(--status-ready-text);
 }
 
-.status-menu-item[data-status-option="busy"]::before {
+.agent-availability-symbol[data-status="busy"] {
     background: var(--status-busy);
+    color: var(--status-busy-text);
 }
 
-.status-menu-item[data-status-option="dnd"]::before {
+.agent-availability-symbol[data-status="dnd"] {
     background: var(--status-dnd);
+    color: var(--status-dnd-text);
 }
 
-.status-menu-item[data-status-option="brb"]::before {
+.agent-availability-symbol[data-status="brb"] {
     background: var(--status-brb);
+    color: var(--status-brb-text);
 }
 
-.status-menu-item[data-status-option="away"]::before {
+.agent-availability-symbol[data-status="away"] {
     background: var(--status-away);
+    color: var(--status-away-text);
 }
 
-.status-menu-item[data-status-option="offline"]::before {
+.agent-availability-symbol[data-status="offline"] {
     background: var(--status-offline);
+    color: var(--status-offline-text);
 }
 
 .status-menu-item[data-status-option].is-active {
     background: var(--surface-selected);
     color: var(--text-palette);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
+}
+
+.agent-availability-duration,
+.agent-availability-reset {
+    border-top: 1px solid var(--border-subtle);
+}
+
+.agent-availability-duration form {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4) var(--space-3);
+}
+
+.agent-availability-duration select {
+    width: 100%;
+    min-width: 0;
 }
 
 .status-menu-item-danger {
@@ -4985,7 +5071,7 @@ dialog.form-lightbox::backdrop {
     outline-offset: -3px;
 }
 
-.agent-profile-menu :is(button, a, [tabindex]):focus-visible {
+.agent-profile-menu :is(button, a, summary, select, [tabindex]):focus-visible {
     outline-color: var(--focus);
     outline-offset: -3px;
 }

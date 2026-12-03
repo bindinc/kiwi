@@ -544,6 +544,19 @@ const en = {
         },
         "ariaLabel": {}
     },
+    "agentAvailability": {
+        "duration": "Duration",
+        "selectStatus": "Choose a status",
+        "minutes30": "30 minutes",
+        "hour1": "1 hour",
+        "hours2": "2 hours",
+        "hours4": "4 hours",
+        "hours8": "8 hours",
+        "save": "Save",
+        "reset": "Reset status",
+        "updateFailed": "Could not change your status. Try again.",
+        "syncFailed": "Status updated in KIWI. Sync with Teams failed."
+    },
     "agentStatus": {
         "offline": "Offline",
         "ready": "Available",

@@ -38,7 +38,7 @@ export function createCallAgentRuntimeClient(options = {}) {
             return;
         }
 
-        runtimeMethod(...args);
+        return runtimeMethod(...args);
     }
 
     return {
@@ -81,8 +81,9 @@ export function createCallAgentRuntimeClient(options = {}) {
         saveDisposition() {
             invoke('saveDisposition');
         },
-        setAgentStatus(status) {
-            invoke('setAgentStatus', [status]);
+        setAgentStatus(status, options) {
+            const args = options ? [status, options] : [status];
+            return invoke('setAgentStatus', args);
         },
         toggleCallHold() {
             invoke('toggleCallHold');

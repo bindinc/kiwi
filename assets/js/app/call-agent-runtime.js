@@ -455,6 +455,7 @@ function updateStatusMenuSelection() {
     statusButtons.forEach((button) => {
         const isCurrentStatus = button.dataset.statusOption === agentStatus.current;
         button.classList.toggle('is-active', isCurrentStatus);
+        button.setAttribute('aria-pressed', String(isCurrentStatus));
     });
 }
 
@@ -512,6 +513,7 @@ function setStatusMenuOpen(shouldOpen) {
         return;
     }
 
+    closeAvailability();
     statusMenuLayoutObserver?.disconnect();
     statusMenuLayoutObserver = null;
     window.removeEventListener?.('resize', positionStatusMenu);
@@ -551,10 +553,40 @@ function positionStatusMenu() {
     menu.style.top = `${Math.max(viewportTop + edge, Math.min(requestedTop, maxTop))}px`;
     menu.style.left = `${Math.max(viewportLeft + edge, Math.min(triggerBounds.right - menuWidth, maxLeft))}px`;
     menu.style.maxHeight = `${maxHeight}px`;
+
+    const availability = document.getElementById('agentAvailability');
+    if (!availability) return;
+
+    const menuLeft = parseFloat(menu.style.left);
+    const panelWidth = menuWidth - edge * 2;
+    const spaceToLeft = menuLeft - viewportLeft - edge - gap;
+    const panelTop = Math.max(viewportTop + edge, Math.min(
+        availability.getBoundingClientRect().top, viewportBottom - edge - 360
+    ));
+    const showBesideProfile = spaceToLeft >= panelWidth && viewportHeight >= 480;
+    menu.toggleAttribute('data-availability-side', showBesideProfile);
+    if (showBesideProfile) {
+        menu.style.setProperty('--availability-width', `${panelWidth}px`);
+        menu.style.setProperty('--availability-right', `${menuLeft - gap}px`);
+        menu.style.setProperty('--availability-top', `${panelTop}px`);
+        menu.style.setProperty('--availability-height', `${viewportBottom - edge - panelTop}px`);
+    }
 }
 
 function closeStatusMenu() {
     setStatusMenuOpen(false);
+}
+
+function closeAvailability() {
+    const availability = document.getElementById('agentAvailability');
+    const duration = document.getElementById('agentAvailabilityDuration');
+    if (!availability?.open) return;
+
+    if (availability.contains(document.activeElement)) {
+        availability.querySelector('summary').focus();
+    }
+    availability.open = false;
+    if (duration) duration.open = false;
 }
 
 function normalizeAgentStatus(status) {
@@ -729,71 +761,69 @@ function applyAgentStatusLocally(newStatus, options = {}) {
     return true;
 }
 
-async function syncAgentStatusWithBackend(newStatus) {
-    try {
-        if (!window.kiwiApi) {
-            return null;
-        }
+let agentStatusWrite = Promise.resolve();
+let agentStatusRevision = 0;
+let agentStatusExpiryTimer = null;
+let manualStatusSaving = false;
 
-        const payload = await window.kiwiApi.post(agentStatusApiUrl, { status: newStatus });
-        const serverStatus = normalizeAgentStatus(payload && payload.status);
-        const teamsSyncResult = payload && payload.teams_sync ? payload.teams_sync : null;
+function acceptAgentStatus(payload) {
+    const serverStatus = normalizeAgentStatus(payload?.status);
+    if (serverStatus && serverStatus !== agentStatus.current) {
+        applyAgentStatusLocally(serverStatus, { showToast: false, closeMenu: false });
+    }
 
-        if (teamsSyncResult) {
-            updateTeamsSyncState(teamsSyncResult);
-        }
+    clearTimeout(agentStatusExpiryTimer);
+    agentStatusExpiryTimer = null;
+    if (serverStatus !== 'in_call' && Number.isInteger(payload?.expires_at)) {
+        const delay = Math.max(0, payload.expires_at * 1000 - runtimeNowMs());
+        agentStatusExpiryTimer = runtimeSetTimeout(initializeAgentStatusFromBackend, delay + 250);
+    }
 
-        if (serverStatus && serverStatus !== agentStatus.current) {
-            applyAgentStatusLocally(serverStatus, {
-                showToast: false,
-                closeMenu: false
-            });
-        }
-
-        if (teamsSyncResult) {
-            maybeNotifyTeamsSyncIssue(teamsSyncResult);
-        }
-
-        return payload;
-    } catch (error) {
-        console.warn('Agent status sync request failed', error);
-        return null;
+    if (payload?.teams_sync) {
+        updateTeamsSyncState(payload.teams_sync);
     }
 }
 
+function syncAgentStatusWithBackend(newStatus, options = {}) {
+    const revision = ++agentStatusRevision;
+    const body = options.reset ? { reset: true } : { status: newStatus };
+    if (options.duration) body.duration = options.duration;
+
+    // A call can start while a profile write is in flight. Its status must be sent last.
+    agentStatusWrite = agentStatusWrite.then(async () => {
+        if (!window.kiwiApi) return null;
+        try {
+            const payload = await window.kiwiApi.post(agentStatusApiUrl, body);
+            if (revision === agentStatusRevision) {
+                acceptAgentStatus(payload);
+                if (payload?.teams_sync) maybeNotifyTeamsSyncIssue(payload.teams_sync);
+            }
+            return payload;
+        } catch (error) {
+            console.warn('Agent status sync request failed', error);
+            return null;
+        }
+    });
+    return agentStatusWrite;
+}
+
 async function initializeAgentStatusFromBackend() {
+    const revision = agentStatusRevision;
     try {
-        if (!window.kiwiApi) {
-            return;
-        }
+        if (!window.kiwiApi) return;
 
+        await agentStatusWrite;
         const payload = await window.kiwiApi.get(agentStatusApiUrl);
-        const serverStatus = normalizeAgentStatus(payload && payload.status);
-        const teamsSyncResult = payload && payload.teams_sync ? payload.teams_sync : null;
-
-        if (teamsSyncResult) {
-            updateTeamsSyncState(teamsSyncResult);
-        }
-
-        if (serverStatus && serverStatus !== agentStatus.current) {
-            applyAgentStatusLocally(serverStatus, {
-                showToast: false,
-                closeMenu: false
-            });
-        }
+        if (revision === agentStatusRevision) acceptAgentStatus(payload);
     } catch (error) {
         console.warn('Agent status initialization from backend failed', error);
     }
 }
 
-// Set Agent Status
-function setAgentStatus(newStatus) {
+async function setAgentStatus(newStatus, options = {}) {
     const normalizedStatus = normalizeAgentStatus(newStatus);
-    if (!normalizedStatus) {
-        return;
-    }
+    if (!normalizedStatus || manualStatusSaving) return;
 
-    // Validatie
     if (callSession.active && normalizedStatus !== 'in_call') {
         runtimeShowToast(
             translate('agent.cannotSetStatusDuringCall', {}, 'Kan status niet wijzigen tijdens actief gesprek'),
@@ -802,16 +832,24 @@ function setAgentStatus(newStatus) {
         return;
     }
 
-    if (normalizedStatus === agentStatus.current) {
-        closeStatusMenu();
-        return;
-    }
+    manualStatusSaving = true;
+    const panel = document.getElementById('agentAvailabilityPanel');
+    panel?.setAttribute('aria-busy', 'true');
+    try {
+        const result = await syncAgentStatusWithBackend(normalizedStatus, options);
+        if (!result) {
+            runtimeShowToast(translate('agentAvailability.updateFailed'), 'error');
+            return;
+        }
 
-    applyAgentStatusLocally(normalizedStatus, {
-        showToast: false,
-        closeMenu: true
-    });
-    syncAgentStatusWithBackend(normalizedStatus);
+        if (result.teams_sync?.attempted && !result.teams_sync.synced) {
+            runtimeShowToast(translate('agentAvailability.syncFailed'), 'warning');
+        }
+        closeAvailability();
+    } finally {
+        manualStatusSaving = false;
+        panel?.removeAttribute('aria-busy');
+    }
 }
 
 // Update Agent Status Display
@@ -831,6 +869,15 @@ function updateAgentStatusDisplay() {
     statusDot.title = statusTooltip;
     if (profileTrigger) {
         profileTrigger.title = statusTooltip;
+    }
+
+    const availabilityLabel = document.getElementById('agentAvailabilityLabel');
+    const availabilitySymbol = document.getElementById('agentAvailabilitySymbol');
+    if (availabilityLabel && availabilitySymbol) {
+        availabilityLabel.textContent = statusConfig.label;
+        availabilitySymbol.textContent = statusConfig.badge;
+        availabilitySymbol.style.backgroundColor = statusConfig.color;
+        availabilitySymbol.style.color = statusConfig.textColor;
     }
 
     updateStatusMenuSelection();

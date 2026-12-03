@@ -204,6 +204,57 @@ final class TeamsPresenceSyncServiceTest extends TestCase
         self::assertSame(200, $result['presence_session_status']);
     }
 
+    public function testTimedStatusUsesSelectedDurationAndCapsTheTeamsSession(): void
+    {
+        $session = new MockResponse('', ['http_code' => 200]);
+        $preferred = new MockResponse('', ['http_code' => 200]);
+        $service = $this->createService(new MockHttpClient([$session, $preferred]));
+
+        $result = $service->syncKiwiStatusToTeams(
+            'busy',
+            $this->teamsSession(),
+            ['TEAMS_PRESENCE_SYNC_ENABLED' => true, 'OIDC_CLIENT_ID' => 'kiwi-client'],
+            'PT8H',
+        );
+
+        self::assertTrue($result['synced']);
+        self::assertSame('PT14400S', json_decode($session->getRequestOptions()['body'], true)['expirationDuration']);
+        self::assertSame('PT8H', json_decode($preferred->getRequestOptions()['body'], true)['expirationDuration']);
+    }
+
+    public function testResetClearsPreferredPresenceAndAcceptsAnAlreadyClearedAppSession(): void
+    {
+        $preferred = new MockResponse('', ['http_code' => 200]);
+        $session = new MockResponse('', ['http_code' => 404]);
+        $service = $this->createService(new MockHttpClient([$preferred, $session]));
+
+        $result = $service->syncKiwiStatusToTeams(
+            'reset',
+            $this->teamsSession(),
+            ['TEAMS_PRESENCE_SYNC_ENABLED' => true, 'OIDC_CLIENT_ID' => 'kiwi-client'],
+        );
+
+        self::assertTrue($result['synced']);
+        self::assertStringEndsWith('/clearUserPreferredPresence', $preferred->getRequestUrl());
+        self::assertSame('{}', $preferred->getRequestOptions()['body']);
+        self::assertStringEndsWith('/clearPresence', $session->getRequestUrl());
+        self::assertSame(['sessionId' => 'kiwi-client'], json_decode($session->getRequestOptions()['body'], true));
+    }
+
+    private function teamsSession(): array
+    {
+        return [
+            'oidc_auth_token' => [
+                'expires' => time() + 60,
+                'id_token' => $this->makeJwt([
+                    'iss' => 'https://login.microsoftonline.com/example/v2.0',
+                    'oid' => '11111111-1111-1111-1111-111111111111',
+                ]),
+                'access_token' => $this->makeJwt(['scp' => 'Presence.ReadWrite', 'azp' => 'kiwi-client']),
+            ],
+        ];
+    }
+
     private function makeJwt(array $payload): string
     {
         $header = ['alg' => 'none', 'typ' => 'JWT'];

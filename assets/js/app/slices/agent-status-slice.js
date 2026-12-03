@@ -14,7 +14,15 @@ export function registerAgentStatusSlice(actionRouter, runtime) {
                 return;
             }
 
-            runtime.setAgentStatus(requestedStatus);
+            return runtime.setAgentStatus(requestedStatus);
+        },
+        'agent-status.set-duration'(_payload, context) {
+            context.event.preventDefault();
+            const fields = context.element.elements;
+            return runtime.setAgentStatus(fields.status.value, { duration: fields.duration.value });
+        },
+        'agent-status.reset'() {
+            return runtime.setAgentStatus('ready', { reset: true });
         }
     });
 }

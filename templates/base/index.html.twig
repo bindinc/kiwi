@@ -123,13 +123,56 @@
                                             <div class="profile-menu-role">{{ role }}</div>
                                         {% endfor %}
                                     </div>
-                                    <div class="profile-menu-header" data-i18n="indexHtml.text.status_005ef20f">Status</div>
-                                    <button type="button" class="status-menu-item" data-status-option="ready" data-action="agent-status.set" data-action-event="click" data-i18n="indexHtml.text.beschikbaar_f6f1ea58">Beschikbaar</button>
-                                    <button type="button" class="status-menu-item" data-status-option="busy" data-action="agent-status.set" data-action-event="click" data-i18n="indexHtml.text.bezet_57d4daff">Bezet</button>
-                                    <button type="button" class="status-menu-item" data-status-option="dnd" data-action="agent-status.set" data-action-event="click" data-i18n="indexHtml.text.niet_storen_7f6c03ee">Niet storen</button>
-                                    <button type="button" class="status-menu-item" data-status-option="brb" data-action="agent-status.set" data-action-event="click" data-i18n="indexHtml.text.ben_zo_terug_b3d0aab2">Ben zo terug</button>
-                                    <button type="button" class="status-menu-item" data-status-option="away" data-action="agent-status.set" data-action-event="click" data-i18n="indexHtml.text.als_afwezig_weergeven_b8021b1e">Als afwezig weergeven</button>
-                                    <button type="button" class="status-menu-item" data-status-option="offline" data-action="agent-status.set" data-action-event="click" data-i18n="indexHtml.text.offline_weergeven_1ddcc844">Offline weergeven</button>
+                                    {% set availability_options = {
+                                        ready: ['Beschikbaar', 'indexHtml.text.beschikbaar_f6f1ea58', '✓'],
+                                        busy: ['Bezet', 'indexHtml.text.bezet_57d4daff', '●'],
+                                        dnd: ['Niet storen', 'indexHtml.text.niet_storen_7f6c03ee', '−'],
+                                        brb: ['Ben zo terug', 'indexHtml.text.ben_zo_terug_b3d0aab2', '◷'],
+                                        away: ['Als afwezig weergeven', 'indexHtml.text.als_afwezig_weergeven_b8021b1e', '◷'],
+                                        offline: ['Offline weergeven', 'indexHtml.text.offline_weergeven_1ddcc844', '×']
+                                    } %}
+                                    <details class="agent-availability" id="agentAvailability">
+                                        <summary class="agent-availability-trigger">
+                                            <span class="agent-availability-symbol" id="agentAvailabilitySymbol" aria-hidden="true">✓</span>
+                                            <span class="sr-only" data-i18n="indexHtml.text.status_005ef20f">Status</span>
+                                            <span id="agentAvailabilityLabel">Beschikbaar</span>
+                                        </summary>
+                                        <div class="agent-availability-panel" id="agentAvailabilityPanel">
+                                            <div role="group" aria-label="Status" data-i18n-aria-label="indexHtml.text.status_005ef20f">
+                                                {% for status, option in availability_options %}
+                                                    <button type="button" class="status-menu-item" data-status-option="{{ status }}" aria-pressed="false" data-action="agent-status.set" data-action-event="click">
+                                                        <span class="agent-availability-symbol" data-status="{{ status }}" aria-hidden="true">{{ option[2] }}</span>
+                                                        <span data-i18n="{{ option[1] }}">{{ option[0] }}</span>
+                                                    </button>
+                                                {% endfor %}
+                                            </div>
+                                            <details class="agent-availability-duration" id="agentAvailabilityDuration">
+                                                <summary class="status-menu-item" data-i18n="agentAvailability.duration">Duur</summary>
+                                                <form data-action="agent-status.set-duration" data-action-event="submit">
+                                                    <label for="agentDurationStatus" data-i18n="indexHtml.text.status_005ef20f">Status</label>
+                                                    <select id="agentDurationStatus" name="status" required>
+                                                        <option value="" data-i18n="agentAvailability.selectStatus">Kies een status</option>
+                                                        {% for status, option in availability_options %}
+                                                            <option value="{{ status }}" data-i18n="{{ option[1] }}">{{ option[0] }}</option>
+                                                        {% endfor %}
+                                                    </select>
+                                                    <label for="agentDurationValue" data-i18n="agentAvailability.duration">Duur</label>
+                                                    <select id="agentDurationValue" name="duration" required>
+                                                        <option value="PT30M" data-i18n="agentAvailability.minutes30">30 minuten</option>
+                                                        <option value="PT1H" data-i18n="agentAvailability.hour1">1 uur</option>
+                                                        <option value="PT2H" data-i18n="agentAvailability.hours2">2 uur</option>
+                                                        <option value="PT4H" data-i18n="agentAvailability.hours4">4 uur</option>
+                                                        <option value="PT8H" data-i18n="agentAvailability.hours8">8 uur</option>
+                                                    </select>
+                                                    <button type="submit" data-i18n="agentAvailability.save">Opslaan</button>
+                                                </form>
+                                            </details>
+                                            <button type="button" class="status-menu-item agent-availability-reset" data-action="agent-status.reset" data-action-event="click">
+                                                <span aria-hidden="true">↺</span>
+                                                <span data-i18n="agentAvailability.reset">Status opnieuw instellen</span>
+                                            </button>
+                                        </div>
+                                    </details>
                                 </div>
                                 <div class="profile-menu-section">
                                     <div class="profile-menu-header" data-i18n="indexHtml.text.taal_38ec1f9f">Taal</div>

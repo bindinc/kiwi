@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Http\ApiProblemException;
 use App\Http\JsonRequestDecoder;
 use App\Oidc\OidcConfiguration;
 use App\Oidc\OidcRoleAccess;
@@ -21,6 +22,18 @@ final class SystemController extends AbstractApiController
      * @var string[]
      */
     private const SUPPORTED_AGENT_STATUSES = ['ready', 'busy', 'dnd', 'brb', 'away', 'offline', 'acw', 'in_call'];
+
+    private const MANUAL_AGENT_STATUSES = ['ready', 'busy', 'dnd', 'brb', 'away', 'offline'];
+
+    private const AGENT_STATUS_DURATIONS = [
+        'PT30M' => 1800,
+        'PT1H' => 3600,
+        'PT2H' => 7200,
+        'PT4H' => 14400,
+        'PT8H' => 28800,
+    ];
+
+    private const TIMED_AGENT_STATUS = 'kiwi_timed_agent_status';
 
     public function __construct(
         RequestOidcContext $requestOidcContext,
@@ -86,9 +99,16 @@ final class SystemController extends AbstractApiController
         $session = $request->getSession();
         $sessionData = $this->getSessionData($request);
         $localStatus = $this->getCurrentAgentStatus($session);
-        $teamsPresence = $this->teamsPresenceSync->fetchTeamsPresenceStatus($sessionData, $this->getAppConfig());
+        $expiresAt = $session->get(self::TIMED_AGENT_STATUS)['expires_at'] ?? null;
+        if ('in_call' !== $localStatus && null !== $expiresAt && $expiresAt <= time()) {
+            $expiresAt = null;
+            $localStatus = 'ready';
+            $session->remove(self::TIMED_AGENT_STATUS);
+            $session->set('kiwi_agent_status', $localStatus);
+        }
 
-        $teamsStatus = $this->normalizeAgentStatus($teamsPresence['status'] ?? null);
+        $teamsPresence = $this->teamsPresenceSync->fetchTeamsPresenceStatus($sessionData, $this->getAppConfig());
+        $teamsStatus = null === $expiresAt ? $this->normalizeAgentStatus($teamsPresence['status'] ?? null) : null;
         $resolvedStatus = $teamsStatus ?? $localStatus;
         $source = null !== $teamsStatus ? 'teams' : 'local';
 
@@ -99,6 +119,7 @@ final class SystemController extends AbstractApiController
         return $this->json([
             'status' => $resolvedStatus,
             'source' => $source,
+            'expires_at' => $expiresAt,
             'teams_sync' => $teamsPresence,
         ]);
     }
@@ -110,9 +131,11 @@ final class SystemController extends AbstractApiController
 
         $payload = $this->parseJsonObject($request);
 
-        $requestedStatus = $this->normalizeAgentStatus($payload['status'] ?? null);
+        $reset = true === ($payload['reset'] ?? null);
+        $duration = $payload['duration'] ?? null;
+        $requestedStatus = $reset ? 'ready' : $this->normalizeAgentStatus($payload['status'] ?? null);
         if (null === $requestedStatus) {
-            throw new \App\Http\ApiProblemException(
+            throw new ApiProblemException(
                 400,
                 'invalid_payload',
                 'status must be one of the supported agent statuses',
@@ -120,18 +143,61 @@ final class SystemController extends AbstractApiController
             );
         }
 
+        if (null !== $duration && ($reset || !\is_string($duration) || !isset(self::AGENT_STATUS_DURATIONS[$duration])
+            || !\in_array($requestedStatus, self::MANUAL_AGENT_STATUSES, true))) {
+            throw new ApiProblemException(400, 'invalid_payload', 'duration must be supported for a manual agent status');
+        }
+
         $session = $request->getSession();
         $previousStatus = $this->getCurrentAgentStatus($session);
-        $session->set('kiwi_agent_status', $requestedStatus);
+        $timedStatus = $session->get(self::TIMED_AGENT_STATUS);
+        $expiresAt = $timedStatus['expires_at'] ?? null;
+        if (null !== $duration) {
+            $expiresAt = time() + self::AGENT_STATUS_DURATIONS[$duration];
+        } elseif ('in_call' !== $requestedStatus) {
+            // Call start temporarily replaces a timed selection. Call end restores only its remaining time.
+            if (!$reset && 'in_call' === $previousStatus && null !== $expiresAt) {
+                $remaining = $expiresAt - time();
+                if ($remaining > 0) {
+                    $requestedStatus = $timedStatus['status'];
+                    $duration = sprintf('PT%dS', $remaining);
+                } else {
+                    $requestedStatus = 'ready';
+                    $reset = true;
+                }
+            }
+
+            if (null === $duration) {
+                $expiresAt = null;
+            }
+        }
+
+        if (null === $expiresAt) {
+            $session->remove(self::TIMED_AGENT_STATUS);
+        } elseif ('in_call' !== $requestedStatus) {
+            $session->set(self::TIMED_AGENT_STATUS, ['status' => $requestedStatus, 'expires_at' => $expiresAt]);
+        }
+
+        $sessionData = $this->getSessionData($request);
+        $appConfig = $this->getAppConfig();
         $teamsSync = $this->teamsPresenceSync->syncKiwiStatusToTeams(
-            $requestedStatus,
-            $this->getSessionData($request),
-            $this->getAppConfig(),
+            $reset ? 'reset' : $requestedStatus,
+            $sessionData,
+            $appConfig,
+            $duration,
         );
+
+        if ($reset && true === ($teamsSync['synced'] ?? false)) {
+            $teamsPresence = $this->teamsPresenceSync->fetchTeamsPresenceStatus($sessionData, $appConfig);
+            $requestedStatus = $this->normalizeAgentStatus($teamsPresence['status'] ?? null) ?? 'ready';
+        }
+
+        $session->set('kiwi_agent_status', $requestedStatus);
 
         return $this->json([
             'status' => $requestedStatus,
             'previous_status' => $previousStatus,
+            'expires_at' => $expiresAt,
             'teams_sync' => $teamsSync,
         ]);
     }
