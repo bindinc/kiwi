@@ -45,16 +45,15 @@ final class PersonSearchClient
     /**
      * @return array<string, mixed>
      */
-    public function getPerson(string|int $personId, ?string $credentialName = null): array
+    public function getPerson(string|int $personId, ?string $credentialName = null, ?string $validityDate = null): array
     {
         $credential = $this->configProvider->getConfig()->getCredential($credentialName);
+        $url = $this->buildPersonUrl((string) $personId);
+        if (null !== $validityDate) {
+            $url .= '?'.http_build_query(['validitydate' => $validityDate]);
+        }
 
-        return $this->requestJson(
-            $credential->name,
-            $this->buildPersonUrl((string) $personId),
-            'person detail',
-            false,
-        );
+        return $this->requestJson($credential->name, $url, 'person detail', false);
     }
 
     /**

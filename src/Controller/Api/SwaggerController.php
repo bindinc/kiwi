@@ -178,6 +178,13 @@ HTML;
                         ]]],
                     ];
                 }
+                if ('api_customer_editing_read' === $name) {
+                    $operation['parameters'][] = [
+                        'in' => 'query', 'name' => 'validityDate', 'required' => false,
+                        'description' => 'Read-only address and masked bank details for this date.',
+                        'schema' => ['type' => 'string', 'format' => 'date'],
+                    ];
+                }
                 if ('api_address_session_close' === $name) {
                     $operation['responses'] = ['204' => ['description' => 'Address form session closed']];
                 }

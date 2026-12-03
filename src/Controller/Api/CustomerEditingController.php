@@ -7,6 +7,7 @@ use App\Http\ApiProblemException;
 use App\Http\JsonRequestDecoder;
 use App\Http\RequestCorrelationId;
 use App\SubscriptionApi\CustomerEditingService;
+use App\SubscriptionApi\MarketingPreferences;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -21,7 +22,13 @@ final class CustomerEditingController extends AbstractController
     #[Route('/editing', name: 'api_customer_editing_read', methods: ['GET'])]
     public function read(Request $request, string $personId): JsonResponse
     {
-        return $this->json($this->editing->read($personId, (string) $request->query->get('credentialKey', '')), headers: ['Cache-Control' => 'no-store']);
+        $validityDate = $request->query->get('validityDate');
+        if (!MarketingPreferences::validBoundary($validityDate)) {
+            throw new ApiProblemException(422, 'invalid_field', 'Supply a valid date', ['field' => 'validityDate']);
+        }
+        $model = $this->editing->read($personId, (string) $request->query->get('credentialKey', ''), $validityDate);
+
+        return $this->json($model, headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/profile', name: 'api_customer_person_update', methods: ['PATCH'], defaults: ['operation' => 'person.update'])]
