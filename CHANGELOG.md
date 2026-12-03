@@ -8,6 +8,10 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ## [Unreleased]
 
+### Added
+
+- Show current Abel email, telephone and direct marketing preferences in customer details. [sc-208498]
+
 ### Security
 
 - Update the Debian FrankenPHP runtime to 1.14.0 with PHP 8.5.13 and patched Go dependencies. [sc-208444]

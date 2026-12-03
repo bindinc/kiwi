@@ -48,6 +48,31 @@ function recordText(tag, key, className) {
     return node;
 }
 
+function marketingPreferenceSection(preferences) {
+    const section = element('section');
+    section.setAttribute('data-customer-section', 'marketing');
+    section.append(recordText('h3', 'marketing'));
+    if (!preferences) {
+        section.append(recordText('p', 'marketingUnavailable', 'customer-editor-empty'));
+        return section;
+    }
+
+    const list = element('dl', '', 'customer-editor-preferences');
+    for (const [channel, label] of Object.entries({ email: 'emailContact', phone: 'phoneContact', post: 'directMarketing' })) {
+        const row = element('div');
+        const preference = preferences[channel];
+        const valueKey = preference === true ? 'ja_6bf15b34' : preference === false ? 'nee_992443bb' : 'optin_unknown';
+        const translation = `indexHtml.text.${valueKey}`;
+        const value = element('dd', t(translation));
+        value.setAttribute('data-i18n', translation);
+        value.setAttribute('data-feedback-sensitive', 'marketing-preference');
+        row.append(recordText('dt', label), value);
+        list.append(row);
+    }
+    section.append(list);
+    return section;
+}
+
 export async function openCustomerEditor(customer, { api, refresh, isCurrent = () => true }) {
     let editors = editorsByDocument.get(document);
     if (!editors) {
@@ -159,7 +184,10 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             : model.capabilities.roleCanWrite
             ? 'Bewerken is tijdelijk niet beschikbaar. De gegevens hieronder zijn alleen-lezen.'
             : 'Je rol geeft alleen leestoegang tot deze klantgegevens.';
-        for (const [section, config] of Object.entries(sections)) renderSection(section, config, model);
+        for (const [section, config] of Object.entries(sections)) {
+            renderSection(section, config, model);
+            if (section === 'person') content.append(marketingPreferenceSection(model.marketingPreferences));
+        }
     }
 
     function renderSection(section, config, model) {

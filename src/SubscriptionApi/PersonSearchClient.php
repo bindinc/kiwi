@@ -107,6 +107,33 @@ final class PersonSearchClient
         return ['items' => $items, 'hasMore' => $page + 1 < ($result['totalPages'] ?? 1)];
     }
 
+    public function getMarketingPreferences(string $personId, string $credentialName): array
+    {
+        $url = $this->buildPersonUrl($personId).'/additionaldata';
+        $attributes = [];
+        $page = 0;
+        $totalPages = null;
+        do {
+            $query = http_build_query(['page' => $page, 'pagesize' => 100]);
+            $result = $this->requestJson($credentialName, $url.'?'.$query, 'marketing preferences', false);
+            $totalPages ??= $result['totalPages'] ?? null;
+            $samePage = ($result['pageNumber'] ?? null) === $page && ($result['totalPages'] ?? null) === $totalPages;
+            $entries = $result['content'] ?? null;
+            $validEntries = is_array($entries) && array_is_list($entries);
+            if (!$samePage || !is_int($totalPages) || $totalPages < 0 || !$validEntries) {
+                throw new \RuntimeException('Incomplete additional data for marketing preferences.');
+            }
+            if ([] === $entries && $page + 1 < $totalPages) {
+                throw new \RuntimeException('Missing page of additional data for marketing preferences.');
+            }
+            array_push($attributes, ...$entries);
+            ++$page;
+        } while ($page < $totalPages);
+
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Amsterdam'));
+        return MarketingPreferences::forDate($attributes, $today->format('Y-m-d'));
+    }
+
     public function getMainAddress(string $personId, string $credentialName): array
     {
         return $this->requestJson($credentialName, $this->buildPersonUrl($personId).'/contacts/addresses/0', 'main address', false);

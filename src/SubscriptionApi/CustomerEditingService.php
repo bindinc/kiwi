@@ -24,7 +24,14 @@ final class CustomerEditingService
     {
         $capabilities = $this->policy->capabilities();
         $person = $this->loadPerson($personId, $credentialKey);
+        try {
+            $preferences = $this->persons->getMarketingPreferences($personId, $credentialKey);
+        } catch (\RuntimeException) {
+            // Keep the verified profile readable during an additional-data outage.
+            $preferences = null;
+        }
         return $this->snapshot->build($person) + [
+            'marketingPreferences' => $preferences,
             'personId' => $personId, 'credentialKey' => $credentialKey, 'capabilities' => $capabilities,
         ];
     }
