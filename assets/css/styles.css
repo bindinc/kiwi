@@ -4813,7 +4813,6 @@ dialog.form-lightbox::backdrop {
 .customer-editor section > h3 {
     margin-bottom: var(--space-3);
 }
-.customer-editor-header-actions,
 .customer-editor-row-actions,
 .customer-editor-optin-choices {
     display: flex;
@@ -4821,14 +4820,12 @@ dialog.form-lightbox::backdrop {
     align-items: center;
     gap: var(--space-2);
 }
-.customer-editor-header-actions { justify-content: flex-end; }
 .customer-editor .customer-editor-telephone > section {
     border: 0;
     padding-block: var(--space-3);
 }
 .customer-editor .customer-editor-marketing-form {
-    grid-template-columns: minmax(0, 20rem) max-content;
-    align-items: end;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .customer-editor-optin {
     margin: 0;
@@ -4844,9 +4841,12 @@ dialog.form-lightbox::backdrop {
     padding-inline-end: var(--space-2);
 }
 .customer-editor-marketing-form > .customer-editor-feedback { grid-column: 1 / -1; }
-@media (max-width: 500px) {
+.customer-editor-marketing-form > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+@media (max-width: 600px) {
     .customer-editor .customer-editor-marketing-form { grid-template-columns: minmax(0, 1fr); }
-    .customer-editor-marketing-form > button { justify-self: start; }
 }
 .customer-editor-records {
     list-style: none;

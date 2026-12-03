@@ -530,3 +530,92 @@ test('source marketing preferences distinguish consent, refusal, unknown and a f
         }
     } finally { globalThis.document = previousDocument; }
 });
+
+test('one form and one submit button cover all editable marketing channels', async () => {
+    const previousDocument = globalThis.document;
+    globalThis.document = createEditorDocument();
+    try {
+        await openCustomerEditor({ id: 'fixture', credentialKey: 'fixture' }, {
+            api: { async get() {
+                return {
+                    sections: {}, marketingVersion: 'source-version',
+                    capabilities: { operations: { 'marketing.update': { enabled: true } } },
+                    marketingPreferences: { email: true, phone: false, post: null }
+                };
+            } }, refresh() {}
+        });
+        const region = sectionRegion(document.body.children[0], 'marketing');
+        assert.equal(region.querySelectorAll('form').length, 1);
+        assert.equal(region.querySelectorAll('fieldset').length, 3);
+        assert.equal(region.querySelectorAll('button').length, 1);
+        assert.deepEqual(region.querySelectorAll('input').filter(input => input.checked).map(input => [input.name, input.value]),
+            [['email', 'yes'], ['phone', 'no'], ['post', '']]);
+    } finally { globalThis.document = previousDocument; }
+});
+
+test('customer details move the original feedback control into the dialog and return it on close and reset', async () => {
+    const previousDocument = globalThis.document;
+    globalThis.document = createEditorDocument();
+    const button = document.createElement('button');
+    button.id = 'contextualFeedbackButton';
+    document.body.append(button);
+    const customer = { id: 'fixture', credentialKey: 'fixture' };
+    const options = { api: { async get() {
+        return { sections: {}, capabilities: { operations: {} } };
+    } }, refresh() {} };
+    try {
+        await openCustomerEditor(customer, options);
+        const dialog = document.body.querySelector('dialog');
+        assert.equal(button.parentElement, dialog);
+        assert.deepEqual(document.body.querySelectorAll('#contextualFeedbackButton'), [button]);
+        dialog.close();
+        assert.equal(button.parentElement, document.body);
+
+        await openCustomerEditor(customer, options);
+        assert.equal(button.parentElement, dialog);
+        const { resetLightboxDrafts } = await import('../../../assets/js/app/lightbox-drafts.js');
+        resetLightboxDrafts(document);
+        assert.equal(button.parentElement, document.body);
+        assert.deepEqual(document.body.querySelectorAll('#contextualFeedbackButton'), [button]);
+        assert.equal(document.body.querySelector('dialog'), null);
+    } finally { globalThis.document = previousDocument; }
+});
+
+test('the validity date loads a read-only address and bank snapshot and can return to the current editor', async () => {
+    const previousDocument = globalThis.document;
+    globalThis.document = createEditorDocument();
+    const urls = [];
+    const currentModel = {
+        capabilities: { roleCanWrite: true, operations: { 'address.update': { enabled: true } } },
+        version: 'current-version',
+        sections: { address: [{ id: 'current', fields: { street: 'Oude straat', isoCountryCode: 'NL' } }] },
+    };
+    const datedModel = {
+        capabilities: { roleCanWrite: false, operations: {} },
+        validityDate: '2030-01-04',
+        version: null,
+        sections: {
+            address: [{ id: 'scheduled', fields: { street: 'Nieuwe straat' }, validFrom: '2030-01-04' }],
+            bank: [{ id: 'bank', fields: {}, maskedIban: 'NL •••• 1000', validUntil: '2030-02-04' }],
+        },
+    };
+    try {
+        await openCustomerEditor({ id: '123', credentialKey: 'fixture' }, {
+            api: { async get(url) { urls.push(url); return url.includes('validityDate=') ? datedModel : currentModel; } },
+        });
+        const dialog = document.body.children[0];
+        const dateForm = dialog.querySelectorAll('form').at(-1);
+        dateForm.querySelector('input').value = '2030-01-04';
+        dateForm.emit('submit');
+        await settle();
+        assert.match(urls.at(-1), /&validityDate=2030-01-04$/);
+        assert.match(sectionRegion(dialog, 'address').textContent, /Nieuwe straat/);
+        assert.match(sectionRegion(dialog, 'bank').textContent, /NL •••• 1000/);
+        assert.equal(sectionRegion(dialog, 'marketing'), undefined);
+        assert.equal(recordActions(sectionRegion(dialog, 'address'))[0].getAttribute('data-i18n'), 'customerEditorRecords.view');
+        dialog.querySelectorAll('form').at(-1).querySelectorAll('button')[1].emit('click');
+        await settle();
+        assert.equal(urls.at(-1), urls[0]);
+        assert.match(sectionRegion(dialog, 'address').textContent, /Oude straat/);
+    } finally { globalThis.document = previousDocument; }
+});

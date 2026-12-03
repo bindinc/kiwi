@@ -20,10 +20,21 @@ final class CustomerEditingService
         private readonly CustomerWriteClient $writer,
     ) {}
 
-    public function read(string $personId, string $credentialKey): array
+    public function read(string $personId, string $credentialKey, ?string $validityDate = null): array
     {
         $capabilities = $this->policy->capabilities();
         $person = $this->loadPerson($personId, $credentialKey);
+        if (null !== $validityDate) {
+            $datedPerson = $this->loadPerson($personId, $credentialKey, $validityDate);
+            $datedSections = $this->snapshot->build($datedPerson)['sections'];
+
+            return [
+                'sections' => array_intersect_key($datedSections, ['address' => true, 'bank' => true]),
+                'version' => null,
+                'validityDate' => $validityDate,
+                'capabilities' => ['roleCanWrite' => false, 'operations' => (object) []],
+            ];
+        }
         try {
             $attributes = $this->persons->getAdditionalData($personId, $credentialKey);
             $preferences = MarketingPreferences::forDate($attributes, MarketingPreferences::today());
@@ -95,14 +106,14 @@ final class CustomerEditingService
         return $this->read($personId, $credentialKey);
     }
 
-    private function loadPerson(string $personId, string $credentialKey): array
+    private function loadPerson(string $personId, string $credentialKey, ?string $validityDate = null): array
     {
         if (!preg_match('/^[A-Za-z0-9_-]{1,100}$/D', $personId) || '' === $credentialKey) {
             throw new ApiProblemException(422, 'invalid_customer_reference', 'An explicit source customer and credential are required');
         }
         try {
             $credential = $this->config->getConfig()->getCredential($credentialKey);
-            $person = $this->persons->getPerson($personId, $credential->name);
+            $person = $this->persons->getPerson($personId, $credential->name, $validityDate);
         } catch (\RuntimeException) {
             throw new ApiProblemException(503, 'customer_editing_unavailable', 'The source customer could not be loaded');
         }

@@ -8,6 +8,12 @@ const sectionSensitivity = { person: 'name', address: 'address', email: 'email',
 const editorsByDocument = new WeakMap();
 const marketingChannels = { email: 'emailContact', phone: 'phoneContact', post: 'directMarketing' };
 const preferenceOptions = { yes: 'ja_6bf15b34', no: 'nee_992443bb', '': 'optin_unknown' };
+
+function preferenceValue(preference) {
+    if (preference === true) return 'yes';
+    if (preference === false) return 'no';
+    return '';
+}
 let nextEditorId = 0;
 
 const sections = {
@@ -50,10 +56,14 @@ function recordText(tag, key, className) {
     return node;
 }
 
+function formatDate(value) {
+    if (!value) return '—';
+    const formatter = new Intl.DateTimeFormat(document.documentElement?.lang || 'nl-NL', { dateStyle: 'medium', timeZone: 'UTC' });
+    return formatter.format(new Date(`${value}T00:00:00Z`));
+}
+
 function validityText(item) {
-    const dateLabel = new Intl.DateTimeFormat(document.documentElement?.lang || 'nl-NL', { dateStyle: 'medium', timeZone: 'UTC' });
-    const format = value => value ? dateLabel.format(new Date(`${value}T00:00:00Z`)) : '—';
-    return t('customerEditorRecords.validityRange', { from: format(item.validFrom), until: format(item.validUntil) });
+    return t('customerEditorRecords.validityRange', { from: formatDate(item.validFrom), until: formatDate(item.validUntil) });
 }
 
 export async function openCustomerEditor(customer, { api, refresh, isCurrent = () => true }) {
@@ -73,8 +83,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     const addressPrefix = `customerEditorAddress${editorId}`;
     const dialog = element('dialog', '', 'form-lightbox customer-editor');
     editors.set(key, async () => {
-        syncFeedbackButton();
-        dialog.showModal();
+        showEditor();
         if (loadFailed) await loadWithStatus();
     });
     const card = element('div', '', 'card onepager-container');
@@ -96,17 +105,20 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     close.innerHTML = interfaceIcon('close');
     close.setAttribute('aria-label', 'Sluiten');
     close.type = 'button';
-    const feedbackButton = element('button', t('contextualFeedback.button.label'), 'btn btn-secondary');
-    feedbackButton.type = 'button';
-    feedbackButton.setAttribute('data-i18n', 'contextualFeedback.button.label');
-    feedbackButton.setAttribute('data-feedback-ignore', '');
-    feedbackButton.addEventListener('click', () => {
+    function showEditor() {
         const trigger = document.body.querySelector('#contextualFeedbackButton');
-        if (trigger && !trigger.hidden) trigger.click();
-    });
-    function syncFeedbackButton() {
-        const trigger = document.body.querySelector('#contextualFeedbackButton');
-        feedbackButton.hidden = !trigger || trigger.hidden;
+        // A modal makes elements outside its top-layer subtree inert.
+        if (trigger && trigger.parentElement !== dialog) dialog.append(trigger);
+        dialog.showModal();
+    }
+
+    function restoreFeedbackButton() {
+        const trigger = dialog.querySelector('#contextualFeedbackButton');
+        if (!trigger) return;
+        const remainingEditor = [...document.body.querySelectorAll('dialog.customer-editor[open]')]
+            .findLast(editor => editor !== dialog);
+        if (remainingEditor) remainingEditor.append(trigger);
+        else document.body.prepend(trigger);
     }
     const status = element('p', 'Klantgegevens laden…', 'customer-editor-status');
     status.id = `customer-editor-status-${editorId}`;
@@ -117,9 +129,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     const dismiss = element('button', 'Sluiten', 'btn btn-secondary');
     dismiss.type = 'button';
     actions.append(dismiss);
-    const headerActions = element('div', '', 'customer-editor-header-actions');
-    headerActions.append(feedbackButton, close);
-    header.append(title, headerActions);
+    header.append(title, close);
     card.append(header, context, status, content, actions);
     dialog.append(card);
     document.body.append(dialog);
@@ -151,6 +161,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     }
     close.addEventListener('click', requestClose);
     dismiss.addEventListener('click', requestClose);
+    dialog.addEventListener('close', () => { if (!dialog.open) restoreFeedbackButton(); });
     dialog.addEventListener('cancel', (event) => { if (!canClose()) event.preventDefault(); });
     dialog.addEventListener('click', (event) => {
         if (event.target === dialog) requestClose();
@@ -158,24 +169,32 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
     registerDraftCleanup(document, () => {
         abort.abort();
         endAddressSessions(dialog);
+        restoreFeedbackButton();
         dialog.close();
         dialog.remove();
         editors.delete(key);
     });
-    syncFeedbackButton();
-    dialog.showModal();
+    showEditor();
     const personId = String(customer.personId || customer.id);
     const credentialKey = customer.credentialKey;
     const readUrl = `/api/v1/persons/${encodeURIComponent(personId)}/editing?credentialKey=${encodeURIComponent(credentialKey)}`;
 
-    async function load() {
-        const model = await api.get(readUrl, { signal: abort.signal });
+    async function load(validityDate = '') {
+        const url = validityDate ? `${readUrl}&validityDate=${encodeURIComponent(validityDate)}` : readUrl;
+        const model = await api.get(url, { signal: abort.signal });
         if (abort.signal.aborted || !isCurrent()) return;
         unlockOtherSections();
         endAddressSessions(content);
         content.replaceChildren();
         requiresReload = false;
         status.setAttribute('data-state', '');
+        if (validityDate) {
+            status.textContent = t('customerEditorRecords.asOf', { date: formatDate(validityDate) });
+            renderSection('address', sections.address, model, content);
+            renderSection('bank', sections.bank, model, content);
+            renderValidityLookup(validityDate);
+            return model;
+        }
         status.textContent = Object.values(model.capabilities.operations).some((item) => item.enabled)
             ? 'Sla wijzigingen per onderdeel op.'
             : model.capabilities.roleCanWrite
@@ -189,7 +208,51 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             if (section === 'person') renderMarketing(model);
             if (section === 'mobile') content.append(telephone);
         }
+        renderValidityLookup();
         return model;
+    }
+
+    function renderValidityLookup(validityDate = '') {
+        const form = element('form', '', 'customer-editor-actions');
+        const label = recordText('label', 'validityDate');
+        const input = element('input', '', 'form-control');
+        input.type = 'date';
+        input.name = 'validityDate';
+        input.setAttribute('aria-describedby', status.id);
+        input.required = true;
+        input.value = validityDate;
+        input.setAttribute('data-feedback-sensitive', 'date');
+        label.append(input);
+        const view = recordText('button', 'viewAsOf', 'btn btn-secondary');
+        view.type = 'submit';
+        form.append(label, view);
+        const current = recordText('button', 'viewCurrent', 'btn btn-secondary');
+        current.type = 'button';
+        if (validityDate) form.append(current);
+        content.append(form);
+
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            if (input.value) viewAt(input.value);
+        });
+        current.addEventListener('click', () => viewAt(''));
+
+        async function viewAt(date) {
+            if (dirty || saving || view.disabled || date === validityDate) return;
+            lockOtherSections(form);
+            input.disabled = view.disabled = current.disabled = true;
+            try {
+                await load(date);
+                content.querySelector('input[name="validityDate"]')?.focus();
+            } catch {
+                if (abort.signal.aborted) return;
+                status.setAttribute('data-state', 'error');
+                status.textContent = t('customerEditorRecords.validityLoadFailed');
+            } finally {
+                unlockOtherSections();
+                input.disabled = view.disabled = current.disabled = false;
+            }
+        }
     }
 
     function renderMarketing(model) {
@@ -204,20 +267,19 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
         }
 
         const editable = Boolean(model.marketingVersion && model.capabilities.operations['marketing.update']?.enabled);
+        const form = element('form', '', 'customer-editor-marketing-form');
         for (const [channel, label] of Object.entries(marketingChannels)) {
-            const form = element('form', '', 'customer-editor-marketing-form');
-            form.setAttribute('data-marketing-channel', channel);
             const group = element('fieldset', '', 'customer-editor-optin');
+            group.setAttribute('data-marketing-channel', channel);
             group.append(recordText('legend', label));
-            const initial = preferences[channel] === true ? 'yes' : preferences[channel] === false ? 'no' : '';
             const choices = element('div', '', 'customer-editor-optin-choices');
             for (const [value, key] of Object.entries(preferenceOptions)) {
                 const textLabel = element('label');
                 const input = element('input');
                 input.type = 'radio';
-                input.name = 'preference';
+                input.name = channel;
                 input.value = value;
-                input.checked = value === initial;
+                input.checked = value === preferenceValue(preferences[channel]);
                 input.disabled = !editable;
                 input.setAttribute('data-feedback-sensitive', 'marketing-preference');
                 const translation = `indexHtml.text.${key}`;
@@ -228,50 +290,70 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
             }
             group.append(choices);
             form.append(group);
-            if (editable) {
-                const save = recordText('button', 'savePreference', 'btn btn-primary');
-                save.type = 'submit';
-                save.disabled = true;
-                const feedback = element('p', '', 'customer-editor-feedback');
-                feedback.setAttribute('role', 'status');
-                feedback.setAttribute('data-feedback-public', '');
-                form.append(save, feedback);
-                form.addEventListener('change', () => {
-                    dirty = new FormData(form).get('preference') !== initial;
-                    save.disabled = !dirty;
-                    if (dirty) lockOtherSections(form);
-                    else unlockOtherSections();
-                });
-                form.addEventListener('submit', async event => {
-                    event.preventDefault();
-                    if (saving || requiresReload || !isCurrent()) return;
-                    const preference = new FormData(form).get('preference');
-                    if (preference === null || preference === initial) return;
-                    saving = true;
-                    group.disabled = save.disabled = close.disabled = dismiss.disabled = true;
-                    try {
-                        await api.request('PATCH', `/api/v1/persons/${encodeURIComponent(personId)}/marketing-preferences/${channel}`,
-                            { credentialKey, expectedVersion: model.marketingVersion, changes: { preference } },
-                            { headers: { 'Idempotency-Key': crypto.randomUUID() } });
-                        const updated = await load();
-                        dirty = false;
-                        if (isCurrent()) await refresh();
-                        const expected = preference === '' ? null : preference === 'yes';
-                        status.textContent = updated?.marketingPreferences?.[channel] === expected
-                            ? 'Opgeslagen en opnieuw uit de bron geladen.'
-                            : 'De voorkeur kon na het opslaan niet in Abel worden bevestigd.';
-                        content.querySelector(`[data-marketing-channel="${channel}"] input:checked`)?.focus();
-                    } catch (error) {
-                        requiresReload = true;
-                        feedback.textContent = 'De voorkeur kon niet worden bevestigd. Sluit dit venster en laad de gegevens opnieuw.';
-                    } finally {
-                        group.disabled = requiresReload;
-                        saving = close.disabled = dismiss.disabled = false;
-                    }
-                });
-            }
-            region.append(form);
         }
+        region.append(form);
+        if (!editable) return;
+
+        const save = recordText('button', 'savePreferences', 'btn btn-primary');
+        save.type = 'submit';
+        save.disabled = true;
+        const feedback = element('p', '', 'customer-editor-feedback');
+        feedback.setAttribute('role', 'status');
+        feedback.setAttribute('data-feedback-public', '');
+        form.append(save, feedback);
+        function changedPreferences() {
+            const values = new FormData(form);
+            return Object.keys(marketingChannels).flatMap(channel => {
+                const preference = values.get(channel);
+                return preference !== null && preference !== preferenceValue(preferences[channel]) ? [[channel, preference]] : [];
+            });
+        }
+        form.addEventListener('change', () => {
+            dirty = changedPreferences().length > 0;
+            save.disabled = requiresReload || !dirty;
+            if (dirty) lockOtherSections(form);
+            else unlockOtherSections();
+        });
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (saving || requiresReload || !isCurrent()) return;
+            const changes = changedPreferences();
+            if (!changes.length) return;
+            const groups = form.querySelectorAll('fieldset');
+            const confirmed = [];
+            let source = model;
+            saving = save.disabled = close.disabled = dismiss.disabled = true;
+            for (const group of groups) group.disabled = true;
+            feedback.textContent = t('customerEditorRecords.savingPreferences');
+            try {
+                for (const [channel, preference] of changes) {
+                    if (!isCurrent() || !source.marketingVersion || source.marketingPreferences?.[channel] !== preferences[channel]) {
+                        throw new Error('Unconfirmed marketing preference version');
+                    }
+                    source = await api.request('PATCH', `/api/v1/persons/${encodeURIComponent(personId)}/marketing-preferences/${channel}`,
+                        { credentialKey, expectedVersion: source.marketingVersion, changes: { preference } },
+                        { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+                    const expected = preference === '' ? null : preference === 'yes';
+                    if (source?.marketingPreferences?.[channel] !== expected) {
+                        throw new Error('Marketing preference was not confirmed');
+                    }
+                    confirmed.push(channel);
+                }
+                await load();
+                dirty = false;
+                status.textContent = t('customerEditorRecords.savedPreferences');
+                content.querySelector('[data-customer-section="marketing"] input:checked')?.focus();
+                if (isCurrent()) await refresh();
+            } catch {
+                requiresReload = true;
+                const channels = confirmed.map(channel => t(`customerEditorRecords.${marketingChannels[channel]}`)).join(', ');
+                const feedbackKey = confirmed.length ? 'confirmedPreferences' : 'unconfirmedPreferences';
+                feedback.textContent = t(`customerEditorRecords.${feedbackKey}`, { channels });
+            } finally {
+                for (const group of groups) group.disabled = requiresReload;
+                saving = close.disabled = dismiss.disabled = false;
+            }
+        });
     }
 
     function renderSection(section, config, model, container) {
@@ -466,7 +548,7 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 }
             }
             if (section === 'bank' && !create) {
-                const currentBank = element('p', 'Huidige rekening: ');
+                const currentBank = element('p', model.validityDate ? 'Rekening: ' : 'Huidige rekening: ');
                 const bankValue = element('span', item.maskedIban);
                 bankValue.setAttribute('data-feedback-sensitive', 'iban');
                 currentBank.append(bankValue);
@@ -510,8 +592,16 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                 event.preventDefault();
                 if (!editable || saving) return;
                 const values = Object.fromEntries(Object.entries(controls).map(([field, input]) => [field, input.value]));
-                const changes = initialAddress ? sourceAddressChanges(initialAddress, values) : {};
-                if (initialAddress) {
+                const addressBaseline = moving ? sourceAddressValues({}) : initialAddress;
+                const changes = addressBaseline ? sourceAddressChanges(addressBaseline, values) : {};
+                if (moving) {
+                    Object.assign(changes, {
+                        isoCountryCode: values.CountryCode,
+                        extension: values.AddressExtension,
+                        additionalExtension: values.AdditionalExtension,
+                    });
+                }
+                if (initialAddress && Object.keys(changes).length) {
                     for (const field of ['changeStartDate', 'changeEndDate']) {
                         if (values[field]) changes[field] = values[field];
                     }
@@ -548,6 +638,11 @@ export async function openCustomerEditor(customer, { api, refresh, isCurrent = (
                     if (isCurrent()) await refresh();
                     dirty = false;
                     status.textContent = 'Opgeslagen en opnieuw uit de bron geladen.';
+                    if (changes.changeStartDate) {
+                        const dateInput = content.querySelector('input[name="validityDate"]');
+                        if (dateInput) dateInput.value = changes.changeStartDate;
+                        status.textContent = t('customerEditorRecords.datedAddressSaved');
+                    }
                 } catch (error) {
                     requiresReload = true;
                     for (const button of content.querySelectorAll('button')) {

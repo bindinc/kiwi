@@ -4,8 +4,8 @@ export function createEditorDocument() {
             tag, children: [], listeners: {}, attributes: {}, value: '', ownText: '', open: false,
             get textContent() { return this.ownText + this.children.map(child => child.textContent).join(''); },
             set textContent(value) { this.ownText = value; this.children = []; },
-            append(...items) { for (const item of items) { item.parentElement = this; this.children.push(item); } },
-            prepend(...items) { for (const item of items) item.parentElement = this; this.children.unshift(...items); },
+            append(...items) { for (const item of items) { item.remove(); item.parentElement = this; this.children.push(item); } },
+            prepend(...items) { for (const item of items) { item.remove(); item.parentElement = this; } this.children.unshift(...items); },
             replaceChildren(...items) { this.children = []; this.append(...items); },
             setAttribute(key, value) { this.attributes[key] = value; },
             getAttribute(key) { return this.attributes[key] ?? null; },
@@ -14,7 +14,11 @@ export function createEditorDocument() {
             emit(name) { for (const listener of this.listeners[name] || []) listener({ preventDefault() {} }); },
             showModal() { this.open = true; },
             close() { this.open = false; this.emit('close'); },
-            remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(child => child !== this); },
+            remove() {
+                if (!this.parentElement) return;
+                this.parentElement.children = this.parentElement.children.filter(child => child !== this);
+                this.parentElement = null;
+            },
             focus() {},
             contains(candidate) { return this === candidate || this.children.some(child => child.contains(candidate)); },
             querySelectorAll(selector) {
