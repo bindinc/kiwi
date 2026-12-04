@@ -11,7 +11,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 final class CustomerMutationInput
 {
     public const FIELDS = [
-        'person.update' => ['firstName', 'initials', 'surName', 'lastName', 'salutation', 'birthDay'],
+        'person.update' => ['firstName', 'initials', 'surName', 'lastName', 'salutation', 'gender', 'birthDay'],
         'address.update' => ['street', 'housenumber', 'postCode', 'city', 'isoCountryCode', 'extension', 'additionalExtension', 'changeStartDate', 'changeEndDate'],
         'email.update' => ['emailAddress'],
         'phone.update' => ['areaCode', 'number'],
@@ -67,6 +67,9 @@ final class CustomerMutationInput
                 $this->invalid('changeEndDate');
             }
         }
+        if (isset($changes['gender']) && null === CustomerGender::tryFrom($changes['gender'])) {
+            $this->invalid('gender');
+        }
         if (isset($changes['birthDay'])) {
             $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $changes['birthDay']);
             if (!$date || $date->format('Y-m-d') !== $changes['birthDay'] || $date > new \DateTimeImmutable('today')) {
@@ -108,6 +111,10 @@ final class CustomerMutationInput
     public function upstreamPayload(string $operation, array $changes): array
     {
         $changes = $this->validate($operation, $changes);
+        if ('person.update' === $operation && isset($changes['gender'])) {
+            $changes['addressType'] = ['rId' => CustomerGender::from($changes['gender'])->addressTypeId()];
+            unset($changes['gender']);
+        }
         if ('address.update' !== $operation) {
             return $changes;
         }

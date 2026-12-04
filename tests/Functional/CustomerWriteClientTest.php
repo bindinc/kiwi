@@ -18,6 +18,10 @@ final class CustomerWriteClientTest extends KernelTestCase
         self::assertSame('/public/persons/123', $person['path']);
         self::assertSame('application/merge-patch+json', $person['contentType']);
         self::assertSame(['firstName' => 'Alex', 'initials' => 'A.B.'], $person['payload']);
+        foreach (['M' => 'HEER', 'V' => 'V', 'O' => 'O'] as $gender => $typeId) {
+            $definition = $client->requestDefinition('person.update', '123', null, ['gender' => $gender]);
+            self::assertSame(['addressType' => ['rId' => $typeId]], $definition['payload']);
+        }
         $address = $client->requestDefinition('address.update', '123', 'a1', ['housenumber' => '4 B']);
         self::assertSame('/public/persons/123/contacts/addresses/a1', $address['path']);
         self::assertSame(['address' => ['housenumber' => ['housenumber' => '4 B']]], $address['payload']);
@@ -43,6 +47,13 @@ final class CustomerWriteClientTest extends KernelTestCase
         self::assertSame('DELETE', $delete['method']);
         self::assertNull($delete['contentType']);
     }
+    public function testGenderCodesAreValidatedBeforeMappingToTheSource(): void
+    {
+        self::bootKernel();
+        $this->expectException(ApiProblemException::class);
+        static::getContainer()->get(CustomerWriteClient::class)->requestDefinition('person.update', '123', null, ['gender' => 'HEER']);
+    }
+
     public function testDirectClientCallsCannotSkipAuthentication(): void
     {
         self::bootKernel();

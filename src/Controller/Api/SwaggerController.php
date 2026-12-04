@@ -196,6 +196,9 @@ HTML;
                     foreach (\App\SubscriptionApi\CustomerMutationInput::FIELDS[$customerOperation] as $field) {
                         $properties[$field] = ['type' => 'string', 'maxLength' => 254];
                     }
+                    if ('person.update' === $customerOperation) {
+                        $properties['gender'] = ['type' => 'string', 'enum' => array_column(\App\SubscriptionApi\CustomerGender::cases(), 'value')];
+                    }
                     if ('address.update' === $customerOperation) {
                         $properties['changeStartDate'] = $properties['changeEndDate'] = ['type' => 'string', 'format' => 'date'];
                     }

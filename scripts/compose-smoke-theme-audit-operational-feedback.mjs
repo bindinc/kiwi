@@ -38,7 +38,7 @@ export function currentRecordsFixture(sourceRoot) {
             phones: [{ rId: 'synthetic-phone-a', areaCode: '020', number: '0000001' }, { areaCode: '020', number: '0000002' }],
             mobiles: [{ rId: 'synthetic-mobile-a', areaCode: '06', number: '00000001' }, { areaCode: '06', number: '00000002' }]
         }, payments: { ibanItems: [{ rId: 'synthetic-bank-a', iban: 'SYNTHETIC0001', bic: 'SYNTHETIC' }, { iban: 'SYNTHETIC0002', bic: '' }] } };
-    const php = 'require $argv[1]."/src/SubscriptionApi/CustomerMutationInput.php"; require $argv[1]."/src/SubscriptionApi/CustomerEditingSnapshot.php"; '
+    const php = '$gender = $argv[1]."/src/SubscriptionApi/CustomerGender.php"; if (is_file($gender)) require $gender; require $argv[1]."/src/SubscriptionApi/CustomerMutationInput.php"; require $argv[1]."/src/SubscriptionApi/CustomerEditingSnapshot.php"; '
         + 'echo json_encode((new \\App\\SubscriptionApi\\CustomerEditingSnapshot())->build(json_decode($argv[2], true)), JSON_THROW_ON_ERROR);';
     const model = JSON.parse(execFileSync('php', ['-r', php, sourceRoot, JSON.stringify(raw)], { encoding: 'utf8' }));
     model.personId = String(id); model.credentialKey = credentialKey;
@@ -738,7 +738,7 @@ export function affectedRecordPrivacyFixtures(sourceRoot) {
         const fixture = recordListAfterFixture(sourceRoot, count);
         const sourceInput = { rId: String(fixture.id), firstName: fixture.customer.firstName, initials: fixture.customer.initials,
             surName: 'van der', lastName: fixture.customer.lastName, salutation: fixture.customer.salutation, birthDay: '1980-01-01' };
-        const php = 'require $argv[1]."/src/SubscriptionApi/CustomerMutationInput.php"; require $argv[1]."/src/SubscriptionApi/CustomerEditingSnapshot.php"; '
+        const php = '$gender = $argv[1]."/src/SubscriptionApi/CustomerGender.php"; if (is_file($gender)) require $gender; require $argv[1]."/src/SubscriptionApi/CustomerMutationInput.php"; require $argv[1]."/src/SubscriptionApi/CustomerEditingSnapshot.php"; '
             + 'echo json_encode((new \\App\\SubscriptionApi\\CustomerEditingSnapshot())->build(json_decode($argv[2], true)), JSON_THROW_ON_ERROR);';
         const person = JSON.parse(execFileSync('php', ['-r', php, sourceRoot, JSON.stringify(sourceInput)], { encoding: 'utf8' }));
         fixture.model.sections.person = person.sections.person;
