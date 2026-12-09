@@ -10,6 +10,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
+- Update the feedback dialog when switching between Dutch and English, including drafts with screenshots. [sc-208995]
 - Align the profile with the right edge of the suite header and place the clock before the profile divider. [sc-208927]
 - Show a native gender dropdown in Customer Details and save the selected Abel address type separately from the letter salutation. [sc-208521]
 - Keep the original floating feedback button available in Customer Details, save and verify all three marketing preferences with one action, reload customer details after a partial save, and view addresses and bank accounts as of a selected date without exposing that date in feedback screenshots. [sc-208521]

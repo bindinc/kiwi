@@ -1,6 +1,6 @@
 import { interfaceIcon } from '../interface-icons.js';
 import { AnnotationCanvas } from './annotation-canvas.js';
-import { feedbackText } from './i18n.js';
+import { feedbackText, setFeedbackMessage } from './i18n.js';
 import { registerDraftCleanup } from '../lightbox-drafts.js';
 import { showFeedbackModal, hideFeedbackModal, syncFeedbackModalState } from './modal-surface.js';
 
@@ -81,6 +81,14 @@ export async function openFeedbackDialog({
         });
     }
 
+    function showError(error, fallbackKey) {
+        if (error instanceof Error && !error.feedbackKey) {
+            errorBox.textContent = error.message;
+            return;
+        }
+        setFeedbackMessage(errorBox, error?.feedbackKey || fallbackKey);
+    }
+
     function dismiss() {
         if (submitButton.disabled || screenshotButton.disabled) return;
         pendingErrorReveal = null;
@@ -152,12 +160,12 @@ export async function openFeedbackDialog({
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!isCurrent() || submitButton.disabled || screenshotButton.disabled) return;
-        errorBox.textContent = '';
+        setFeedbackMessage(errorBox, null);
         const formData = new FormData(form);
         const comment = String(formData.get('comment') || '').trim();
 
         if (!comment) {
-            errorBox.textContent = feedbackText('dialog.commentRequired');
+            setFeedbackMessage(errorBox, 'dialog.commentRequired');
             revealError();
             return;
         }
@@ -189,7 +197,7 @@ export async function openFeedbackDialog({
             for (const [control, disabled] of disabledStates) control.disabled = disabled;
             modal.removeAttribute('aria-busy');
             statusBox.textContent = '';
-            errorBox.textContent = error instanceof Error ? error.message : feedbackText('dialog.submitFailed');
+            showError(error, 'dialog.submitFailed');
             revealError();
         }
     });
@@ -198,7 +206,7 @@ export async function openFeedbackDialog({
 
     async function requestScreenshot() {
         if (!isCurrent() || submitButton.disabled || screenshotButton.disabled) return;
-        errorBox.textContent = '';
+        setFeedbackMessage(errorBox, null);
         screenshotButton.disabled = true;
         suspendDialogForCapture();
 
@@ -212,7 +220,7 @@ export async function openFeedbackDialog({
         } catch (error) {
             if (!isCurrent()) return;
             resumeDialogAfterCapture();
-            errorBox.textContent = error instanceof Error ? error.message : feedbackText('dialog.captureFailed');
+            showError(error, 'dialog.captureFailed');
         } finally {
             if (isCurrent()) {
                 screenshotButton.disabled = false;
@@ -294,7 +302,11 @@ export async function openFeedbackDialog({
 
     function resumeDialogAfterCapture(nextOpener = null) {
         if (!isCurrent()) return;
-        if (nextOpener) returnFocus = nextOpener;
+        if (nextOpener) {
+            returnFocus = nextOpener;
+            updateScreenshotState();
+            updatePrivacyStatus(pseudonymizationCheckbox.checked);
+        }
         modal.classList.remove('is-capturing');
         showFeedbackModal(modal);
         modal.querySelector('textarea[name="comment"]')?.focus();
@@ -349,7 +361,7 @@ export function buildFeedbackDialogHtml() {
         const title = feedbackText(`tools.${tool}`);
 
         return `
-        <button type="button" class="contextual-feedback-tool${index === 0 ? ' is-active' : ''}" data-feedback-tool="${tool}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${interfaceIcon(label) || escapeHtml(label)}</button>
+        <button type="button" class="contextual-feedback-tool${index === 0 ? ' is-active' : ''}" data-feedback-tool="${tool}" data-i18n-title="contextualFeedback.tools.${tool}" data-i18n-aria-label="contextualFeedback.tools.${tool}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${interfaceIcon(label) || escapeHtml(label)}</button>
     `;
     }).join('');
 
@@ -357,15 +369,15 @@ export function buildFeedbackDialogHtml() {
         <div class="contextual-feedback-panel">
             <header class="contextual-feedback-panel-header">
                 <div>
-                    <h2 id="contextualFeedbackTitle">${escapeHtml(feedbackText('dialog.title'))}</h2>
+                    <h2 id="contextualFeedbackTitle" data-i18n="contextualFeedback.dialog.title">${escapeHtml(feedbackText('dialog.title'))}</h2>
                     <p data-feedback-selection-summary>${escapeHtml(feedbackText('dialog.noScreenshot'))}</p>
                 </div>
-                <button type="button" class="contextual-feedback-close" data-feedback-close aria-label="${escapeHtml(feedbackText('dialog.close'))}">${interfaceIcon('close')}</button>
+                <button type="button" class="contextual-feedback-close" data-feedback-close data-i18n-aria-label="contextualFeedback.dialog.close" aria-label="${escapeHtml(feedbackText('dialog.close'))}">${interfaceIcon('close')}</button>
             </header>
             <div class="contextual-feedback-workspace" data-feedback-workspace hidden>
                 <div class="contextual-feedback-toolbar">${toolButtons}</div>
                 <div class="contextual-feedback-canvas-wrap" data-feedback-canvas-wrap>
-                    <div class="contextual-feedback-privacy-status" data-feedback-privacy-status aria-label="${escapeHtml(feedbackText('dialog.screenshotPrivacyStatus'))}">
+                    <div class="contextual-feedback-privacy-status" data-feedback-privacy-status data-i18n-aria-label="contextualFeedback.dialog.screenshotPrivacyStatus" aria-label="${escapeHtml(feedbackText('dialog.screenshotPrivacyStatus'))}">
                         <div class="contextual-feedback-privacy-primary">
                             <span class="contextual-feedback-privacy-icon" aria-hidden="true">
                                 <svg viewBox="0 0 24 24">
@@ -382,7 +394,7 @@ export function buildFeedbackDialogHtml() {
                         <label class="contextual-feedback-screenshot-toggle">
                             <input type="checkbox" data-feedback-pseudonymized aria-describedby="contextualFeedbackPrivacyDetails" checked>
                             <span class="contextual-feedback-switch-track" aria-hidden="true"></span>
-                            <span>${escapeHtml(feedbackText('dialog.usePseudoData'))}</span>
+                            <span data-i18n="contextualFeedback.dialog.usePseudoData">${escapeHtml(feedbackText('dialog.usePseudoData'))}</span>
                         </label>
                     </div>
                     <canvas data-feedback-canvas></canvas>
@@ -390,26 +402,26 @@ export function buildFeedbackDialogHtml() {
             </div>
             <form class="contextual-feedback-form" data-feedback-form>
                 <label>
-                    <span>${escapeHtml(feedbackText('dialog.comment'))} <small>(${escapeHtml(feedbackText('dialog.required'))})</small></span>
-                    <textarea name="comment" maxlength="4000" required placeholder="${escapeHtml(feedbackText('dialog.commentPlaceholder'))}"></textarea>
+                    <span><span data-i18n="contextualFeedback.dialog.comment">${escapeHtml(feedbackText('dialog.comment'))}</span> <small>(<span data-i18n="contextualFeedback.dialog.required">${escapeHtml(feedbackText('dialog.required'))}</span>)</small></span>
+                    <textarea name="comment" maxlength="4000" required data-i18n-placeholder="contextualFeedback.dialog.commentPlaceholder" placeholder="${escapeHtml(feedbackText('dialog.commentPlaceholder'))}"></textarea>
                 </label>
                 <div class="contextual-feedback-form-row">
                     <label>
-                        <span>${escapeHtml(feedbackText('dialog.severity'))}</span>
+                        <span data-i18n="contextualFeedback.dialog.severity">${escapeHtml(feedbackText('dialog.severity'))}</span>
                         <select name="severity">
-                            <option value="normal">${escapeHtml(feedbackText('dialog.severityNormal'))}</option>
-                            <option value="low">${escapeHtml(feedbackText('dialog.severityLow'))}</option>
-                            <option value="high">${escapeHtml(feedbackText('dialog.severityHigh'))}</option>
-                            <option value="blocking">${escapeHtml(feedbackText('dialog.severityBlocking'))}</option>
+                            <option value="normal" data-i18n="contextualFeedback.dialog.severityNormal">${escapeHtml(feedbackText('dialog.severityNormal'))}</option>
+                            <option value="low" data-i18n="contextualFeedback.dialog.severityLow">${escapeHtml(feedbackText('dialog.severityLow'))}</option>
+                            <option value="high" data-i18n="contextualFeedback.dialog.severityHigh">${escapeHtml(feedbackText('dialog.severityHigh'))}</option>
+                            <option value="blocking" data-i18n="contextualFeedback.dialog.severityBlocking">${escapeHtml(feedbackText('dialog.severityBlocking'))}</option>
                         </select>
                     </label>
                     <label>
-                        <span>${escapeHtml(feedbackText('dialog.category'))}</span>
+                        <span data-i18n="contextualFeedback.dialog.category">${escapeHtml(feedbackText('dialog.category'))}</span>
                         <select name="category">
-                            <option value="bug">${escapeHtml(feedbackText('dialog.categoryBug'))}</option>
-                            <option value="chore">${escapeHtml(feedbackText('dialog.categoryChore'))}</option>
-                            <option value="feature_request">${escapeHtml(feedbackText('dialog.categoryFeatureRequest'))}</option>
-                            <option value="regression">${escapeHtml(feedbackText('dialog.categoryRegression'))}</option>
+                            <option value="bug" data-i18n="contextualFeedback.dialog.categoryBug">${escapeHtml(feedbackText('dialog.categoryBug'))}</option>
+                            <option value="chore" data-i18n="contextualFeedback.dialog.categoryChore">${escapeHtml(feedbackText('dialog.categoryChore'))}</option>
+                            <option value="feature_request" data-i18n="contextualFeedback.dialog.categoryFeatureRequest">${escapeHtml(feedbackText('dialog.categoryFeatureRequest'))}</option>
+                            <option value="regression" data-i18n="contextualFeedback.dialog.categoryRegression">${escapeHtml(feedbackText('dialog.categoryRegression'))}</option>
                         </select>
                     </label>
                 </div>
@@ -417,11 +429,11 @@ export function buildFeedbackDialogHtml() {
                 <div class="contextual-feedback-actions">
                     <div>
                         <button type="button" data-feedback-add-screenshot>${escapeHtml(feedbackText('dialog.addScreenshot'))}</button>
-                        <button type="button" data-feedback-remove-screenshot hidden>${escapeHtml(feedbackText('dialog.removeScreenshot'))}</button>
-                        <button type="button" data-feedback-undo hidden>${escapeHtml(feedbackText('dialog.undo'))}</button>
-                        <button type="button" data-feedback-clear hidden>${escapeHtml(feedbackText('dialog.clear'))}</button>
+                        <button type="button" data-feedback-remove-screenshot hidden data-i18n="contextualFeedback.dialog.removeScreenshot">${escapeHtml(feedbackText('dialog.removeScreenshot'))}</button>
+                        <button type="button" data-feedback-undo hidden data-i18n="contextualFeedback.dialog.undo">${escapeHtml(feedbackText('dialog.undo'))}</button>
+                        <button type="button" data-feedback-clear hidden data-i18n="contextualFeedback.dialog.clear">${escapeHtml(feedbackText('dialog.clear'))}</button>
                     </div>
-                    <button type="submit" data-feedback-submit>${escapeHtml(feedbackText('dialog.send'))}</button>
+                    <button type="submit" data-feedback-submit data-i18n="contextualFeedback.dialog.send">${escapeHtml(feedbackText('dialog.send'))}</button>
                 </div>
                 <p class="contextual-feedback-status" data-feedback-status aria-live="polite"></p>
                 <p class="contextual-feedback-error" data-feedback-error role="alert" data-feedback-sensitive="opaque-text"></p>
@@ -432,10 +444,11 @@ export function buildFeedbackDialogHtml() {
 
 function formatSelectionSummary(selectedElement) {
     if (selectedElement.tag === 'area') {
-        return `${escapeHtml(selectedElement.label)} <span>${escapeHtml(selectedElement.dimensions)}</span>`;
+        return `${escapeHtml(feedbackText('picker.customArea'))} <span>${escapeHtml(selectedElement.dimensions)}</span>`;
     }
 
-    return `${escapeHtml(selectedElement.label)} <span>${escapeHtml(selectedElement.selector)}</span>`;
+    const label = selectedElement.labelKey ? feedbackText(selectedElement.labelKey) : selectedElement.label;
+    return `${escapeHtml(label)} <span>${escapeHtml(selectedElement.selector)}</span>`;
 }
 
 export function formatPrivacySummary(privacySummary = {}) {

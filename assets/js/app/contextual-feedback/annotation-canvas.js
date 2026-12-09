@@ -1,4 +1,4 @@
-import { feedbackText } from './i18n.js';
+import { feedbackError, feedbackText } from './i18n.js';
 
 const TOOL_COLORS = {
     rectangle: '#ef4444',
@@ -105,7 +105,7 @@ export class AnnotationCanvas {
                 if (blob) {
                     resolve(blob);
                 } else {
-                    reject(new Error(feedbackText('annotation.renderFailed')));
+                    reject(feedbackError('annotation.renderFailed'));
                 }
             }, 'image/png');
         });
@@ -128,7 +128,7 @@ export class AnnotationCanvas {
                 if (blob) {
                     resolve(blob);
                 } else {
-                    reject(new Error(feedbackText('annotation.renderFailed')));
+                    reject(feedbackError('annotation.renderFailed'));
                 }
             }, 'image/png');
         });
@@ -571,7 +571,7 @@ function loadImage(blob) {
         }, { once: true });
         image.addEventListener('error', () => {
             URL.revokeObjectURL(url);
-            reject(new Error(feedbackText('annotation.loadFailed')));
+            reject(feedbackError('annotation.loadFailed'));
         }, { once: true });
         image.src = url;
     });

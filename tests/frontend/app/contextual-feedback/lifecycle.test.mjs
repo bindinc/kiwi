@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { openFeedbackDialog } from '../../../../assets/js/app/contextual-feedback/dialog.js';
+import { feedbackError } from '../../../../assets/js/app/contextual-feedback/i18n.js';
 import { AnnotationCanvas } from '../../../../assets/js/app/contextual-feedback/annotation-canvas.js';
 import { initContextualFeedbackSettings } from '../../../../assets/js/app/contextual-feedback/settings-modal.js';
 import { setAppLocale } from '../../../../assets/js/app/slices/localization-slice.js';
@@ -72,6 +73,52 @@ async function feedbackShieldAndRetainedDraft() {
     await modal.querySelector('[data-feedback-remove-screenshot]').emit('click');
     assert.equal(documentRef.body.classList.contains('contextual-feedback-reviewing'), false);
     resetLightboxDrafts(documentRef);
+}
+async function retainedScreenshotAndErrorFollowTheAppLanguage() {
+    const { documentRef, button } = setup();
+    globalThis.document = documentRef;
+    globalThis.window = { i18n };
+    const previousLocale = i18n.getLocale();
+    const options = {
+        documentRef,
+        opener: button,
+        onRequestScreenshot: async () => ({
+            ...screenshot,
+            selectedElement: { tag: 'area', label: 'Aangepast screenshotgebied', dimensions: '100 × 50 px' },
+            privacySummary: { verified: false, unresolvedValues: 2 }
+        }),
+        onSubmit: async () => { throw feedbackError('submission.storedWithWarning'); }
+    };
+    try {
+        setAppLocale('nl');
+        await openFeedbackDialog(options);
+        const modal = modalFor(documentRef);
+        await requestImage(modal);
+        modal.querySelector('[name="comment"]').value = 'Keep this draft';
+        const form = modal.querySelector('form');
+        // Report the delivery warning without exporting the test canvas.
+        const exportImage = AnnotationCanvas.prototype.exportFinalPngBlobFor;
+        try {
+            AnnotationCanvas.prototype.exportFinalPngBlobFor = async blob => blob;
+            await form.emit('submit');
+        } finally {
+            AnnotationCanvas.prototype.exportFinalPngBlobFor = exportImage;
+        }
+        await modal.emit('cancel');
+        setAppLocale('en');
+        await openFeedbackDialog(options);
+        assert.equal(modalFor(documentRef), modal);
+        assert.equal(modal.querySelector('[name="comment"]').value, 'Keep this draft');
+        assert.equal(modal.querySelector('[data-feedback-pseudonymized]').disabled, true);
+        assert.equal(modal.querySelector('[data-feedback-visible-privacy]').textContent, 'Original data selected');
+        assert.equal(modal.querySelector('[data-feedback-privacy-destination]').textContent, 'Sent to the restricted Teams workflow');
+        assert.match(modal.querySelector('[data-feedback-selection-summary]').textContent, /Custom screenshot area/);
+        assert.match(modal.querySelector('[data-feedback-privacy-summary]').textContent, /could not be verified/);
+        assert.equal(modal.querySelector('[data-feedback-error]').textContent, 'Feedback was stored, but Teams delivery did not complete.');
+    } finally {
+        resetLightboxDrafts(documentRef);
+        i18n.setLocale(previousLocale);
+    }
 }
 async function staleCaptureAndInitializeCannotRestoreOldDialog() {
     const { documentRef, button } = setup();
@@ -560,6 +607,7 @@ async function oldFeatureSubmissionCannotUnlockNewOpener() {
 }
 try {
     await feedbackShieldAndRetainedDraft();
+    await retainedScreenshotAndErrorFollowTheAppLanguage();
     await staleCaptureAndInitializeCannotRestoreOldDialog();
     await staleSubmitCannotDeleteNewDialogOrShield();
     await staleScreenshotSwitchAndExportCannotAffectNewOwner();

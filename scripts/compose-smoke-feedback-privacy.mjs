@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -114,8 +115,7 @@ async function runSmokeScenario(page) {
     await page.click('[data-feedback-add-screenshot]');
     await page.waitForSelector('.contextual-feedback-picker-overlay', { timeout: 10000 });
     await assertDialogIsSuspendedDuringCapture(page);
-    if (overlayPrivacySetup) await selectGuardedCustomerHeader(page, target, targetBox);
-    else await page.mouse.click(targetBox.x + 4, targetBox.y + targetBox.height - 4);
+    await selectGuardedCustomerHeader(page, target, targetBox);
     await page.waitForSelector('.contextual-feedback-modal canvas', { timeout: 30000 });
 
     const retainedComment = await page.inputValue('textarea[name="comment"]');
@@ -132,17 +132,32 @@ async function runSmokeScenario(page) {
         throw new Error(`Live Kiwi DOM changed during clone capture: before=${JSON.stringify(liveDomBeforeCapture)} after=${JSON.stringify(liveDomAfterCapture)}`);
     }
 
-    await clearScreenshotAndClose(page);
+    const modal = page.locator('.contextual-feedback-modal');
+    await modal.locator('[name="severity"]').selectOption('high');
+    await modal.locator('[name="category"]').selectOption('feature_request');
+    await modal.locator('[data-feedback-close]').click();
     await setKiwiLocale(page, 'en', 'Contextual feedback');
-    // A retained draft keeps its creation-time labels; start the English scenario in a fresh document.
-    await page.reload();
-    await page.waitForFunction(() => window.kiwiCustomerWorkSession && window.kiwiCustomerDetailSlice);
-    if (overlayPrivacySetup) {
-        await page.waitForFunction(() => typeof window.kiwiAddressCompletion?.getSubmission === 'function'
-            && typeof window.kiwiAddressCompletion?.validate === 'function');
-        await enableFeedbackIfNeeded(page);
-    }
-    await searchAndSelectJansen(page);
+    await page.click('#contextualFeedbackButton');
+    await modal.getByRole('heading', { name: 'Send feedback' }).waitFor();
+    await modal.getByRole('button', { name: 'Replace screenshot' }).waitFor();
+    await modal.getByRole('button', { name: 'Redact' }).waitFor();
+    assert.equal(await modal.getByLabel('Comment (required)').inputValue(), retainedComment);
+    assert.equal(await modal.getByLabel('Severity').inputValue(), 'high');
+    assert.equal(await modal.getByLabel('Category').inputValue(), 'feature_request');
+    assert.equal(await modal.locator('[data-feedback-visible-privacy]').innerText(), 'Pseudo data selected');
+
+    await clearScreenshotAndClose(page);
+    await setKiwiLocale(page, 'nl', 'Contextuele feedback');
+    await page.click('#contextualFeedbackButton');
+    await assertFormFirstState(page, {
+        title: 'Feedback versturen',
+        noScreenshot: 'Geen screenshot toegevoegd',
+        commentLabel: 'Opmerking (verplicht)'
+    });
+    assert.equal(await modal.getByLabel('Opmerking (verplicht)').inputValue(), retainedComment);
+    await modal.getByRole('button', { name: 'Screenshot toevoegen' }).waitFor();
+    await modal.getByRole('button', { name: 'Sluiten' }).click();
+    await setKiwiLocale(page, 'en', 'Contextual feedback');
     await alignElementCaptureToPixels(page.locator('.customer-header'));
     await captureCustomArea(page, await page.locator('.customer-header').boundingBox());
     await clearScreenshotAndClose(page);
@@ -261,6 +276,7 @@ async function assertFeedbackSettingsLocale(page) {
     await page.click('#contextualFeedbackSettingsButton');
     await page.waitForSelector('.contextual-feedback-settings-modal', { state: 'visible', timeout: 10000 });
 
+    await page.locator('[data-feedback-settings-form]').waitFor();
     const settingsText = await page.locator('.contextual-feedback-settings-modal').innerText();
     for (const expectedText of ['Instellingen', 'Feedbackknop', 'Microsoft Teams-koppeling', 'Opslaan']) {
         if (!settingsText.includes(expectedText)) {
