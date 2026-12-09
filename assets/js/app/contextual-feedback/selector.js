@@ -12,13 +12,18 @@ export function describeElement(element, documentRef = document) {
         ? normalizeText(element.textContent || '').slice(0, 120)
         : '';
     const semanticLabel = resolveElementLabel(element, documentRef);
-    const label = containsSensitiveContent && !sensitivityType
-        ? feedbackText('picker.privateRegion')
-        : typedSensitiveLabel || semanticLabel || feedbackText('picker.selectedElement');
+    const sourceLabel = typedSensitiveLabel || semanticLabel;
+    let labelKey;
+    if (containsSensitiveContent && !sensitivityType) {
+        labelKey = 'picker.privateRegion';
+    } else if (!sourceLabel) {
+        labelKey = 'picker.selectedElement';
+    }
 
     return {
         tag,
-        label,
+        label: labelKey ? feedbackText(labelKey) : sourceLabel,
+        ...(labelKey && { labelKey }),
         selector: generateStableSelector(element, documentRef),
         textSample: null,
         sensitivityType: sensitivityType || undefined

@@ -1,5 +1,5 @@
 import { interfaceIcon } from '../interface-icons.js';
-import { feedbackApiError, feedbackText } from './i18n.js';
+import { feedbackApiError, feedbackText, setFeedbackMessage } from './i18n.js';
 import { registerDraftCleanup } from '../lightbox-drafts.js';
 import { showFeedbackModal, hideFeedbackModal, syncFeedbackModalState } from './modal-surface.js';
 
@@ -149,7 +149,7 @@ function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, o
         const retry = form.querySelector('[data-admin-retry]');
         retry.hidden = true;
         for (const control of controls) control.disabled = true;
-        setSettingsStatus(status, payload ? 'settings.saving' : 'settings.loading');
+        setFeedbackMessage(status, payload ? 'settings.saving' : 'settings.loading');
         try {
             const values = payload ? await saveSettings(abelUrl, payload) : await fetchSettings(abelUrl);
             if (!isCurrent()) return;
@@ -157,10 +157,10 @@ function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, o
             showEnvironments(documentRef.getElementById('abelEnvironment'), values.effective);
             form.querySelector('[data-catalog-warning]').hidden = values.effective?.global !== 'AbelO';
             adminLoaded = true;
-            setSettingsStatus(status, payload ? 'settings.saved' : null);
+            setFeedbackMessage(status, payload ? 'settings.saved' : null);
         } catch (error) {
             if (!isCurrent()) return;
-            setSettingsStatus(status, null);
+            setFeedbackMessage(status, null);
             status.textContent = error.message;
             retry.hidden = adminLoaded;
         } finally {
@@ -246,7 +246,7 @@ function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, o
         const status = modal.querySelector('[data-feedback-settings-load-status]');
         const errorBox = modal.querySelector('[data-feedback-settings-load-error]');
         const retry = modal.querySelector('[data-feedback-settings-retry]');
-        setSettingsStatus(status, 'settings.loading');
+        setFeedbackMessage(status, 'settings.loading');
         errorBox.textContent = '';
         retry.hidden = true;
         retry.disabled = true;
@@ -258,7 +258,7 @@ function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, o
 
         } catch (error) {
             if (!isCurrent()) return;
-            setSettingsStatus(status, null);
+            setFeedbackMessage(status, null);
             errorBox.textContent = error instanceof Error ? error.message : feedbackText('settings.loadFailed');
             retry.hidden = false;
         } finally {
@@ -289,22 +289,22 @@ function wireSettingsModal({ modal, settingsUrl, abelUrl, documentRef, opener, o
         for (const control of disabledStates.keys()) control.disabled = true;
         form.setAttribute('aria-busy', 'true');
         errorBox.textContent = '';
-        setSettingsStatus(statusBox, 'settings.saving');
+        setFeedbackMessage(statusBox, 'settings.saving');
 
         try {
             const nextSettings = await saveSettings(settingsUrl, payload);
             if (!isCurrent()) return;
-            setSettingsStatus(statusBox, 'settings.saved');
+            setFeedbackMessage(statusBox, 'settings.saved');
             form.querySelector('[name="webhookUrl"]').value = '';
             form.querySelector('[name="originalDataWebhookUrl"]').value = '';
-            setSettingsStatus(form.querySelector('[data-webhook-configured]'), configuredStatusKey(nextSettings.teamsWebhookConfigured));
+            setFeedbackMessage(form.querySelector('[data-webhook-configured]'), configuredStatusKey(nextSettings.teamsWebhookConfigured));
             form.querySelector('[data-webhook-source]').textContent = nextSettings.teamsWebhookSource;
-            setSettingsStatus(form.querySelector('[data-original-data-webhook-configured]'), configuredStatusKey(nextSettings.originalDataWebhookConfigured));
+            setFeedbackMessage(form.querySelector('[data-original-data-webhook-configured]'), configuredStatusKey(nextSettings.originalDataWebhookConfigured));
             form.querySelector('[data-original-data-webhook-source]').textContent = nextSettings.originalDataWebhookSource;
             if (feedbackButton) feedbackButton.hidden = !nextSettings.feedbackEnabled;
         } catch (error) {
             if (!isCurrent()) return;
-            setSettingsStatus(statusBox, null);
+            setFeedbackMessage(statusBox, null);
             errorBox.textContent = error instanceof Error ? error.message : feedbackText('settings.saveFailed');
         } finally {
             if (isCurrent()) {
@@ -442,16 +442,6 @@ function feedbackForm(settings) {
 
 function configuredStatusKey(isConfigured) {
     return isConfigured ? 'settings.configured' : 'settings.notConfigured';
-}
-
-function setSettingsStatus(element, key) {
-    if (key) {
-        element.setAttribute('data-i18n', `contextualFeedback.${key}`);
-        element.textContent = feedbackText(key);
-    } else {
-        element.removeAttribute('data-i18n');
-        element.textContent = '';
-    }
 }
 
 async function readJson(response) {

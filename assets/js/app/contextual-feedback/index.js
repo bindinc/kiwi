@@ -3,7 +3,7 @@ import { startElementPicker } from './element-picker.js';
 import { describeElement } from './selector.js';
 import { captureAreaScreenshot, captureElementScreenshot } from './screenshot.js';
 import { openFeedbackDialog } from './dialog.js';
-import { feedbackApiError, feedbackText } from './i18n.js';
+import { feedbackApiErrorKey, feedbackError, feedbackText } from './i18n.js';
 import { buildFeedbackPayload } from './payload.js';
 import { initContextualFeedbackSettings } from './settings-modal.js';
 
@@ -185,11 +185,11 @@ async function submitFeedback({ apiUrl, payload, screenshots }) {
 
     const responsePayload = await readJsonResponse(response);
     if (!response.ok) {
-        throw new Error(feedbackApiError(responsePayload, 'submission.failed'));
+        throw feedbackError(feedbackApiErrorKey(responsePayload, 'submission.failed'));
     }
 
     if (responsePayload?.teamsDeliveryStatus && responsePayload.teamsDeliveryStatus !== 'sent') {
-        throw new Error(feedbackText('submission.storedWithWarning'));
+        throw feedbackError('submission.storedWithWarning');
     }
 }
 

@@ -6,15 +6,30 @@ export function feedbackText(key, params = {}, fallback) {
     return t(`${TRANSLATION_PREFIX}.${key}`, params, { fallback });
 }
 
-export function feedbackApiError(payload, fallbackKey) {
+export function setFeedbackMessage(element, key) {
+    if (key) {
+        element.setAttribute('data-i18n', `${TRANSLATION_PREFIX}.${key}`);
+        element.textContent = feedbackText(key);
+    } else {
+        element.removeAttribute('data-i18n');
+        element.textContent = '';
+    }
+}
+
+export function feedbackError(key) {
+    const error = new Error(feedbackText(key));
+    error.feedbackKey = key;
+    return error;
+}
+
+export function feedbackApiErrorKey(payload, fallbackKey) {
     const errorCode = typeof payload?.error?.code === 'string'
         ? payload.error.code
         : '';
-    const fallbackMessage = feedbackText(fallbackKey);
+    const key = `apiErrors.${errorCode}`;
+    return errorCode && feedbackText(key, {}, null) !== null ? key : fallbackKey;
+}
 
-    if (!errorCode) {
-        return fallbackMessage;
-    }
-
-    return feedbackText(`apiErrors.${errorCode}`, {}, fallbackMessage);
+export function feedbackApiError(payload, fallbackKey) {
+    return feedbackText(feedbackApiErrorKey(payload, fallbackKey));
 }

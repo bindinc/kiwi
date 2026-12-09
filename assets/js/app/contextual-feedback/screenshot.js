@@ -2,7 +2,7 @@ import domToImage from 'https://cdn.jsdelivr.net/npm/dom-to-image-more@3.10.1/+e
 import { createPseudonymContext, pseudonymizeScreenshotClone, pseudonymizeSelectedElement } from './screenshot-redaction.js';
 import { calculateCanvasCrop } from './screenshot-crop.js';
 import { copyScreenshotFormState, serializeScreenshotFormState } from './screenshot-form-state.js';
-import { feedbackText } from './i18n.js';
+import { feedbackError } from './i18n.js';
 
 export async function captureElementScreenshot({
     element,
@@ -11,7 +11,7 @@ export async function captureElementScreenshot({
     maxDimension = 1600
 } = {}) {
     if (!element) {
-        throw new Error(feedbackText('capture.noElement'));
+        throw feedbackError('capture.noElement');
     }
 
     await waitForRenderableResources(element, documentRef);
@@ -62,12 +62,12 @@ export async function captureAreaScreenshot({
     maxDimension = 1600
 } = {}) {
     if (!rect || rect.width < 1 || rect.height < 1) {
-        throw new Error(feedbackText('capture.noArea'));
+        throw feedbackError('capture.noArea');
     }
 
     const captureRoot = documentRef.body;
     if (!captureRoot) {
-        throw new Error(feedbackText('capture.noDocumentBody'));
+        throw feedbackError('capture.noDocumentBody');
     }
 
     await waitForRenderableResources(captureRoot, documentRef);
@@ -133,7 +133,7 @@ async function captureScreenshotVariant({
     }));
 
     if (!blob) {
-        throw new Error(feedbackText('capture.noImage'));
+        throw feedbackError('capture.noImage');
     }
 
     const result = await downscalePngBlob(blob, maxDimension, documentRef);
@@ -212,7 +212,7 @@ export async function cropPageCanvas({
         canvas.height
     );
 
-    return canvasToPngBlob(canvas, feedbackText('capture.cropFailed'));
+    return canvasToPngBlob(canvas, 'capture.cropFailed');
 }
 
 function serializePrivacySummary(privacySummary) {
@@ -250,7 +250,7 @@ async function downscalePngBlob(blob, maxDimension, documentRef = document) {
     const context = canvas.getContext('2d');
     context.drawImage(image, 0, 0, width, height);
 
-    const downscaledBlob = await canvasToPngBlob(canvas, feedbackText('capture.downscaleFailed'));
+    const downscaledBlob = await canvasToPngBlob(canvas, 'capture.downscaleFailed');
 
     return { blob: downscaledBlob, width, height };
 }
@@ -504,13 +504,13 @@ function includeScreenshotNode(node) {
     return node?.nodeType !== 1 || !node.closest?.('[data-feedback-ignore]');
 }
 
-function canvasToPngBlob(canvas, errorMessage) {
+function canvasToPngBlob(canvas, errorKey) {
     return new Promise((resolve, reject) => {
         canvas.toBlob((blob) => {
             if (blob) {
                 resolve(blob);
             } else {
-                reject(new Error(errorMessage));
+                reject(feedbackError(errorKey));
             }
         }, 'image/png');
     });
@@ -526,7 +526,7 @@ function blobToImage(blob) {
         }, { once: true });
         image.addEventListener('error', () => {
             URL.revokeObjectURL(url);
-            reject(new Error(feedbackText('capture.readFailed')));
+            reject(feedbackError('capture.readFailed'));
         }, { once: true });
         image.src = url;
     });
