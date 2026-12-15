@@ -274,7 +274,6 @@ const nl = {
             "beschikbare_winback_aanbiedingen_28c6a25e": "Beschikbare Winback Aanbiedingen",
             "beschrijf_kort_wat_er_besproken_is_en_welke_acties_zijn_ondernomen_9755308f": "Beschrijf kort wat er besproken is en welke acties zijn ondernomen",
             "beschrijving_45b30553": "Beschrijving *",
-            "bestaande_persoon_4fee1022": "Bestaande persoon",
             "bestelling_overzicht_7d5a38f4": "Bestelling Overzicht",
             "bestelling_plaatsen_07d072ea": "Bestelling Plaatsen",
             "betaalinstructie_7fb08411": "Factuur",
@@ -731,6 +730,7 @@ const nl = {
         "updateFailed": "Klantgegevens bijwerken via backend mislukt"
     },
     "subscription": {
+        "existingCustomer": "Bestaande klant",
         "useActiveCustomer": "Gebruik actieve klant",
         "extraAdded": "Extra abonnement succesvol toegevoegd!",
         "created": "Nieuw abonnement succesvol aangemaakt!",

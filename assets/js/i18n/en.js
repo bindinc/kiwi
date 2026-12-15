@@ -274,7 +274,6 @@ const en = {
             "beschikbare_winback_aanbiedingen_28c6a25e": "Available Winback Offers",
             "beschrijf_kort_wat_er_besproken_is_en_welke_acties_zijn_ondernomen_9755308f": "Briefly describe what was discussed and what actions were taken",
             "beschrijving_45b30553": "Description *",
-            "bestaande_persoon_4fee1022": "Existing person",
             "bestelling_overzicht_7d5a38f4": "Order Overview",
             "bestelling_plaatsen_07d072ea": "Place order",
             "betaalinstructie_7fb08411": "Invoice",
@@ -731,6 +730,7 @@ const en = {
         "updateFailed": "Updating customer details via backend failed"
     },
     "subscription": {
+        "existingCustomer": "Existing customer",
         "useActiveCustomer": "Use active customer",
         "extraAdded": "Extra subscription successfully added!",
         "created": "New subscription successfully created!",
