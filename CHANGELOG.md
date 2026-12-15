@@ -10,6 +10,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
+- Update the development and production runtime to FrankenPHP 1.14.1 with Go 1.27.5 to address Go standard library advisories. [sc-208444]
 - Use “Bestaande klant” (“Existing customer”) for both the recipient and the applicant/payer in the subscription form to match Abel. [sc-209378]
 - Update the feedback dialog when switching between Dutch and English, including drafts with screenshots. [sc-208995]
 - Align the profile with the right edge of the suite header and place the clock before the profile divider. [sc-208927]
