@@ -10,6 +10,7 @@ Release dates use GitHub publication dates when available, otherwise annotated t
 
 ### Changed
 
+- Use “Bestaande klant” (“Existing customer”) for both the recipient and the applicant/payer in the subscription form to match Abel. [sc-209378]
 - Update the feedback dialog when switching between Dutch and English, including drafts with screenshots. [sc-208995]
 - Align the profile with the right edge of the suite header and place the clock before the profile divider. [sc-208927]
 - Show a native gender dropdown in Customer Details and save the selected Abel address type separately from the letter salutation. [sc-208521]
