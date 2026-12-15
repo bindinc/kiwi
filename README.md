@@ -424,7 +424,7 @@ make image-build
 The local image build uses the Dockerfile `prod` target so it matches the release runtime shape.
 
 The shared development and production stage uses
-`dunglas/frankenphp:1.14.0-php8.5.13-trixie` and requires PHP 8.5.13 or newer.
+`dunglas/frankenphp:1.14.1-php8.5.13-trixie` and requires PHP 8.5.13 or newer.
 Builds reject base images below that security baseline; CI also checks the PHP
 version in the final production image.
 
